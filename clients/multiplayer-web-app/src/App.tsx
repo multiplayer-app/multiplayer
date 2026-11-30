@@ -22,7 +22,7 @@ const App = () => {
   }
   return (
     <Routes>
-      {!config.REACT_APP_IS_PRODUCTION && (
+      {config.REACT_APP_IS_PRODUCTION !== "true" && (
         <>
           <Route
             path="/icons"

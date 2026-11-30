@@ -442,15 +442,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-        name: Install pnpm
-        with:
-          cache: true
-
-      - uses: actions/setup-node@v3
+      # Only node is needed: config.js generation and the deploy-s3 npm script; nothing is installed
+      - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: "pnpm"
 
       - name: Set release tag
         run: |
@@ -478,8 +473,6 @@ jobs:
           REACT_APP_IS_PRODUCTION: ${{ vars.REACT_APP_IS_PRODUCTION }}
           REACT_APP_SANDBOX_URL: ${{ vars.REACT_APP_SANDBOX_URL }}
           REACT_APP_DEMO_PUBLIC: ${{ vars.REACT_APP_DEMO_PUBLIC }}
-          REACT_APP_NEWRELIC_ACCOUNT_ID: ${{ vars.REACT_APP_NEWRELIC_ACCOUNT_ID }}
-          REACT_APP_NEWRELIC_APPLICATION_ID: ${{ vars.REACT_APP_NEWRELIC_APPLICATION_ID }}
           REACT_APP_SESSION_DEBUGGER_API_BASE_URL: ${{ vars.REACT_APP_SESSION_DEBUGGER_API_BASE_URL }}
           REACT_APP_SESSION_DEBUGGER_EXPORTER_ENDPOINT: ${{ vars.REACT_APP_SESSION_DEBUGGER_EXPORTER_ENDPOINT }}
           REACT_APP_STRIPE_DEFAULT_PRO_PRICE_ID: ${{ vars.REACT_APP_STRIPE_DEFAULT_PRO_PRICE_ID }}
@@ -487,33 +480,20 @@ jobs:
           REACT_APP_POSTHOG_KEY: ${{ secrets.REACT_APP_POSTHOG_KEY }}
           REACT_APP_SESSION_DEBUGGER_KEY: ${{ secrets.REACT_APP_SESSION_DEBUGGER_KEY }}
           REACT_APP_SERVICE_VERSION: ${{ env.SERVICE_VERSION }}
+        # Every non-empty REACT_APP_* in this step's env is published (public, like any CRA var).
+        # Empty values are left out so config.ts falls back to its build-time default.
         run: |
-          cat > clients/multiplayer-web-app/build/config.js << EOF
-          window.__ENV__ = {
-            "REACT_APP_API_BASE_URL": "${REACT_APP_API_BASE_URL}",
-            "REACT_APP_API_PREFIX": "${REACT_APP_API_PREFIX}",
-            "REACT_APP_GIT_PREFIX": "${REACT_APP_GIT_PREFIX}",
-            "REACT_APP_AUTH_PREFIX": "${REACT_APP_AUTH_PREFIX}",
-            "REACT_APP_VERSION_PREFIX": "${REACT_APP_VERSION_PREFIX}",
-            "REACT_APP_RADAR_PREFIX": "${REACT_APP_RADAR_PREFIX}",
-            "REACT_APP_ASSETS_PREFIX": "${REACT_APP_ASSETS_PREFIX}",
-            "REACT_APP_NOTEBOOK_PREFIX": "${REACT_APP_NOTEBOOK_PREFIX}",
-            "REACT_APP_COLLABORATION_PREFIX": "${REACT_APP_COLLABORATION_PREFIX}",
-            "REACT_APP_PLATFORM_ENV": "${REACT_APP_PLATFORM_ENV}",
-            "REACT_APP_IS_PRODUCTION": "${REACT_APP_IS_PRODUCTION}",
-            "REACT_APP_SANDBOX_URL": "${REACT_APP_SANDBOX_URL}",
-            "REACT_APP_DEMO_PUBLIC": "${REACT_APP_DEMO_PUBLIC}",
-            "REACT_APP_NEWRELIC_ACCOUNT_ID": "${REACT_APP_NEWRELIC_ACCOUNT_ID}",
-            "REACT_APP_NEWRELIC_APPLICATION_ID": "${REACT_APP_NEWRELIC_APPLICATION_ID}",
-            "REACT_APP_SESSION_DEBUGGER_API_BASE_URL": "${REACT_APP_SESSION_DEBUGGER_API_BASE_URL}",
-            "REACT_APP_SESSION_DEBUGGER_EXPORTER_ENDPOINT": "${REACT_APP_SESSION_DEBUGGER_EXPORTER_ENDPOINT}",
-            "REACT_APP_STRIPE_DEFAULT_PRO_PRICE_ID": "${REACT_APP_STRIPE_DEFAULT_PRO_PRICE_ID}",
-            "REACT_APP_STRIPE_FREE_PRODUCT_ID": "${REACT_APP_STRIPE_FREE_PRODUCT_ID}",
-            "REACT_APP_POSTHOG_KEY": "${REACT_APP_POSTHOG_KEY}",
-            "REACT_APP_SESSION_DEBUGGER_KEY": "${REACT_APP_SESSION_DEBUGGER_KEY}",
-            "REACT_APP_SERVICE_VERSION": "${REACT_APP_SERVICE_VERSION}"
-          };
-          EOF
+          node -e '
+            const env = Object.fromEntries(
+              Object.entries(process.env)
+                .filter(([k, v]) => k.startsWith("REACT_APP_") && v !== "")
+                .sort(([a], [b]) => a.localeCompare(b))
+            );
+            require("fs").writeFileSync(
+              "clients/multiplayer-web-app/build/config.js",
+              `window.__ENV__ = ${JSON.stringify(env, null, 2)};\n`
+            );
+          '
 
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4.0.1
