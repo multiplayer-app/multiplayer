@@ -13,7 +13,7 @@ import {
 import { useBilling } from "shared/providers/BillingContext";
 import PageLoading from "shared/components/PageLoading";
 import CheckAccess from "shared/components/CheckAccess";
-import { isObjectEmpty } from "shared/utils";
+import { getSubscriptionTypeName, isObjectEmpty } from "shared/utils";
 import { PostHogEvents, SubscriptionType } from "shared/models/enums";
 import { useAnalytics } from "shared/providers/AnalyticsContext";
 import { Content, NARROW_CONTENT_PROPS } from "../../SettingsLayout";
@@ -45,7 +45,7 @@ const Billing = () => {
       : "";
 
     return {
-      type: productName?.split(" ")[1].toLowerCase(),
+      type: getSubscriptionTypeName(productName),
       productNameAndTrial: freeTrial
         ? `${productName} (Free Trial, ${trialRemainingDays} day${
             trialRemainingDays > 1 ? "s" : ""

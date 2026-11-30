@@ -16,6 +16,7 @@ import {
 } from '@multiplayer-app/session-recorder-node'
 import logger from '@multiplayer/logger'
 import { ObjectId } from '@multiplayer/mongo'
+import { OtelSemconv } from '@multiplayer/util'
 import {
   OtelSpanCh,
   OtelLogCh,
@@ -55,14 +56,10 @@ const sanitizeStacktraceFilenames = (stack?: string): string => {
   return String(stack).split('\n').map(line => line.replace(filenameRegex, '$2$3')).join('\n')
 }
 
-export const getAttributeValue = (
-  attributes: IKeyValue[] | undefined,
-  attributeName,
+const findAttributeValue = (
+  attributes: IKeyValue[],
+  attributeName: string,
 ): string | number | boolean | Uint8Array | undefined => {
-  if (!attributes) {
-    return undefined
-  }
-
   const attribute = attributes.find(({ key }) => key === attributeName)
 
   if (!attribute) {
@@ -73,6 +70,21 @@ export const getAttributeValue = (
 
 
   return attribute?.value?.[valueKey]
+}
+
+// Resolves legacy and stable semconv names interchangeably (see OtelSemconv).
+export const getAttributeValue = (
+  attributes: IKeyValue[] | undefined,
+  attributeName,
+): string | number | boolean | Uint8Array | undefined => {
+  if (!attributes) {
+    return undefined
+  }
+
+  return OtelSemconv.getAttribute(
+    key => findAttributeValue(attributes, key),
+    attributeName,
+  ) as string | number | boolean | Uint8Array | undefined
 }
 
 const traceIDToHexOrEmptyString = (id: string | Uint8Array): string => {
@@ -125,14 +137,14 @@ export const getExternalDependencyNameFromSpan = (
   }
 
   if ((span as OtelSpanCh).SpanAttributes) {
-    const dbSystem = (span as OtelSpanCh).SpanAttributes[SEMATTRS_DB_SYSTEM]
+    const dbSystem = OtelSemconv.getAttributeFromMap((span as OtelSpanCh).SpanAttributes, SEMATTRS_DB_SYSTEM)
 
     if (dbSystem) {
       return slugifyString((dbSystem as string).trim().toLowerCase())
     }
 
-    const rpcSystem = (span as OtelSpanCh).SpanAttributes[SEMATTRS_RPC_SYSTEM]
-    const rpcService = (span as OtelSpanCh).SpanAttributes[SEMATTRS_RPC_SERVICE]
+    const rpcSystem = OtelSemconv.getAttributeFromMap((span as OtelSpanCh).SpanAttributes, SEMATTRS_RPC_SYSTEM)
+    const rpcService = OtelSemconv.getAttributeFromMap((span as OtelSpanCh).SpanAttributes, SEMATTRS_RPC_SERVICE)
 
     if (rpcSystem || rpcService) {
       return slugifyString(`${rpcSystem}-${rpcService}`.trim().toLowerCase())
@@ -461,8 +473,33 @@ export const maskResponsePayload = (spans: OtelSpanCh[]): OtelSpanCh[] => {
 }
 
 
+// Same rule as the collector's error pipeline: an error status, or an exception recorded as attributes
 export const isErrorSpan = (span: OtelSpanCh): boolean => {
   return span.StatusCode === OTEL_STATUS_CODE_VALUE_ERROR
+    || (!!span.SpanAttributes?.['exception.type'] && !!span.SpanAttributes?.['exception.message'])
+}
+
+// The `exception` event carries the stack trace; other events (timings, logs) may come first
+const getExceptionEventAttributes = (span: OtelSpanCh): Record<string, any> | undefined => {
+  const flattenedAttributes = span['Events.Attributes']
+  if (Array.isArray(flattenedAttributes) && flattenedAttributes.length) {
+    const exceptionIndex = (span['Events.Name'] || []).indexOf('exception')
+    return flattenedAttributes[exceptionIndex >= 0 ? exceptionIndex : 0]
+  }
+
+  const events = Array.isArray(span?.Events) ? span.Events : []
+  return (events.find(event => event?.Name === 'exception') || events[0])?.Attributes
+}
+
+// `exception.message` first; otherwise an attribute named like a message (`*.message`), which
+// excludes ids and sizes such as `messaging.message.id`
+const getErrorMessageAttribute = (attributes: Record<string, any> = {}) => {
+  if (attributes['exception.message']) {
+    return attributes['exception.message']
+  }
+
+  const key = Object.keys(attributes).find(name => name === 'message' || name.endsWith('.message'))
+  return key ? attributes[key] : undefined
 }
 
 export const normalizeString = (title: string): string => {
@@ -669,12 +706,12 @@ export const getIssueFromSpan = (
   const projectId = span.SpanAttributes[ATTR_MULTIPLAYER_PROJECT_ID]
 
   const serviceVersion = span.ResourceAttributes[SEMRESATTRS_SERVICE_VERSION]
-  const environmentName = span.ResourceAttributes[SEMRESATTRS_DEPLOYMENT_ENVIRONMENT]
+  const environmentName = OtelSemconv.getAttributeFromMap(span.ResourceAttributes, SEMRESATTRS_DEPLOYMENT_ENVIRONMENT)
 
-  const httpMethod = span.SpanAttributes[SEMATTRS_HTTP_METHOD]
+  const httpMethod = OtelSemconv.getAttributeFromMap(span.SpanAttributes, SEMATTRS_HTTP_METHOD)
   const httpRoute = normalizeString(span.SpanAttributes[SEMATTRS_HTTP_ROUTE])
-  const httpTarget = normalizeString(span.SpanAttributes[SEMATTRS_HTTP_TARGET])
-  const httpUrl = normalizeString(span.SpanAttributes[SEMATTRS_HTTP_URL])
+  const httpTarget = normalizeString(OtelSemconv.getAttributeFromMap(span.SpanAttributes, SEMATTRS_HTTP_TARGET))
+  const httpUrl = normalizeString(OtelSemconv.getAttributeFromMap(span.SpanAttributes, SEMATTRS_HTTP_URL))
   const customHash = span.SpanAttributes[ATTR_MULTIPLAYER_ISSUE_CUSTOM_HASH]
 
   const serviceName = span.ServiceName || span?.ResourceAttributes[SEMRESATTRS_SERVICE_NAME] || span?.SpanAttributes[SEMRESATTRS_SERVICE_NAME] || ''
@@ -684,12 +721,9 @@ export const getIssueFromSpan = (
     ? slugifyString(environmentName)
     : undefined
 
-  const errorEvent = (
-    span['Events.Attributes']?.[0]
-    || span?.Events[0]?.Attributes
-  )
+  const errorEvent = getExceptionEventAttributes(span)
 
-  const errorMessage = span?.SpanAttributes?.[Object.keys(span?.SpanAttributes).find(key => key.includes('message')) as string]
+  const errorMessage = getErrorMessageAttribute(span?.SpanAttributes)
     || errorEvent?.['exception.message']
     || span.StatusMessage
   const errorStackTrace = errorEvent?.['exception.stacktrace']

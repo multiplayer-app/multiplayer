@@ -1,16 +1,10 @@
 import { AlertRuleConditionType } from '@multiplayer/types'
 import type { SectionBlock, MessageAttachment } from '@slack/web-api'
-import { default as newIssueCreated } from './new-issue-created'
-import { default as numberOfSpansGreaterThan } from './number-of-spans-greater-than'
-import { default as sessionRecordingCreated } from './session-recording-created'
-import { default as debuggingAgentFixPushed } from './debugging-agent-fix-pushed'
+import { buildSlackAlert } from './slack-alert'
 
-const templates = {
-  [AlertRuleConditionType.NEW_ISSUE_CREATED]: newIssueCreated,
-  [AlertRuleConditionType.NUMBER_OF_SPANS_IN_ISSUE_GREATER_THAN]: numberOfSpansGreaterThan,
-  [AlertRuleConditionType.SESSION_RECORDING_CREATED]: sessionRecordingCreated,
-  [AlertRuleConditionType.DEBUGGING_AGENT_FIX_PUSHED]: debuggingAgentFixPushed,
-}
+const templates = Object.fromEntries(
+  Object.values(AlertRuleConditionType).map(type => [type, buildSlackAlert(type)]),
+) as Record<string, ReturnType<typeof buildSlackAlert>>
 
 export const buildSlackTemplate = (
   type: string,
