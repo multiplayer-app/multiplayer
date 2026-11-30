@@ -429,8 +429,8 @@ jobs:
       matrix:
         env: [
             # staging,
-            # production,
-            test,
+            production,
+            # test,
           ]
     name: Deploy Frontend (${{ matrix.env }})
     environment: ${{ matrix.env }}
