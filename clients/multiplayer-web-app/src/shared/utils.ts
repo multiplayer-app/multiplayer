@@ -406,10 +406,18 @@ export function parseDate(dateStr): number {
   return new Date(dateStr).getTime();
 }
 
+const SUBSCRIPTION_TYPES = new Set<string>(Object.values(SubscriptionType));
+
+// Stripe product names look like "Multiplayer Teams". When Stripe is disabled
+// the API returns "Local", so anything that is not "<prefix> <known type>"
+// resolves to null. Must never throw: it runs inside workspace bootstrap.
 export const getSubscriptionTypeName = (
-  productName: string
-): SubscriptionType => {
-  return productName?.split(" ")[1].toLowerCase() as SubscriptionType;
+  productName?: string | null
+): SubscriptionType | null => {
+  const type = productName?.trim().split(/\s+/)[1]?.toLowerCase();
+  return type && SUBSCRIPTION_TYPES.has(type)
+    ? (type as SubscriptionType)
+    : null;
 };
 
 export const getSlugifiedName = (value) => {
