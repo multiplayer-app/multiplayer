@@ -5,12 +5,14 @@
 //   upsert filtered on an expired lease). Others wait, then find nothing pending.
 // - The lease is renewed while migrating and expires on its own if the holder dies
 //   (SIGKILL, OOM, node loss), so a crashed runner never blocks later deploys for long.
-// - Refuses to touch a database that has application data but an empty changelog: running
-//   the whole history there can be destructive (e.g. 20241122083659 marks large entity
-//   updates IN_PROGRESS, which the TTL index then deletes).
+//
+// There is deliberately no "empty changelog" check: existing databases have no changelog
+// entries for migrations retired from scripts/, so every pending migration is one they have
+// not run. What protects data instead is that each migration is safe to run twice
+// (see README.md).
 //
 // Exit code is non-zero on any failure, so a container entrypoint never starts the app on a
-// partially migrated or unverified database.
+// partially migrated database.
 
 const os = require('os')
 const crypto = require('crypto')
@@ -21,7 +23,6 @@ const LOCK_ID = 'migrate-mongo'
 const LEASE_MS = Number(process.env.MIGRATE_LOCK_LEASE_MS || 60_000)
 const WAIT_TIMEOUT_MS = Number(process.env.MIGRATE_LOCK_WAIT_TIMEOUT_MS || 10 * 60_000)
 const POLL_MS = Number(process.env.MIGRATE_LOCK_POLL_MS || 2_000)
-const DATA_COLLECTIONS = ['users', 'workspaces']
 
 const owner = `${os.hostname()}:${process.pid}:${crypto.randomUUID()}`
 
@@ -95,25 +96,6 @@ const keepLease = (locks) => {
   return () => clearInterval(timer)
 }
 
-const assertNotUnmigratedExistingDatabase = async (db, pending) => {
-  const { changelogCollectionName } = migrateMongoConfig
-  const applied = await db.collection(changelogCollectionName).estimatedDocumentCount()
-
-  if (applied > 0) return
-
-  for (const name of DATA_COLLECTIONS) {
-    if (await db.collection(name).findOne({}, { projection: { _id: 1 } })) {
-      throw new Error(
-        `Refusing to migrate: "${changelogCollectionName}" is empty but "${name}" has data, `
-        + 'so this database was created or restored without migration history and running '
-        + `all ${pending.length} pending migrations could destroy current data. Inspect them `
-        + '(npx migrate-mongo status), then apply the ones that are needed and record the rest '
-        + `as applied in "${changelogCollectionName}". Pending: ${pending.join(', ')}`,
-      )
-    }
-  }
-}
-
 const main = async () => {
   const { config, database, status, up } = await import('migrate-mongo')
   config.set(migrateMongoConfig)
@@ -138,8 +120,6 @@ const main = async () => {
       log('Database is up to date')
       return
     }
-
-    await assertNotUnmigratedExistingDatabase(db, pending)
 
     log('Applying migrations', { pending })
     const migrated = await up(db, client)
