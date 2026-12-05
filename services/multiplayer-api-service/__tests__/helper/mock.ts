@@ -635,6 +635,157 @@ export const teamRoles = [{
       RoleAccessAction.UPDATE,
     ],
   }],
+}, {
+  // Same as seed-roles: project creation (guest access) needs a read-only PROJECT role
+  name: 'View only',
+  type: RoleType.PROJECT,
+  readOnly: true,
+  permissions: [{
+    entity: RoleProjectPermissionEntity.PROXY,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.COMMENT,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.THREAD,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.GIT_REPOSITORY_INTERNAL,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.GIT_REPOSITORY_INTERNAL_BRANCH,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.GIT_REPOSITORY_INTERNAL_COMMIT,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.GIT_REPOSITORY_INTERNAL_FILE,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.COMMIT,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.ENTITY_COMMIT,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.ENTITY,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.PROJECT_BRANCH_REVIEW,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.PROJECT_BRANCH,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.PROJECT_LINK,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.GIT_REF_TAG,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.ENVIRONMENT,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.VARIABLE_SCHEMA,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.VARIABLE_VALUE,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.RELEASE,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.DEPLOYMENT,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.RADAR_DETECTION,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.DEBUG_SESSION,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.SESSION_NOTES,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.FLOW,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.CONDITIONAL_RECORDING_FILTERS,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.REMOTE_SESSION_RECORDING_SETTINGS,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.ISSUE,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.END_USER,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.AGENT,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }, {
+    entity: RoleProjectPermissionEntity.AGENT_CHAT,
+    access: [
+      RoleAccessAction.READ,
+    ],
+  }],
 }]
 
 export const roles = async () => {
