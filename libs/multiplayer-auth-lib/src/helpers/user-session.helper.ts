@@ -2,6 +2,8 @@ import { ObjectId } from '@multiplayer/mongo'
 import { UserModel, ProjectModel, WorkspaceModel } from '@multiplayer/models'
 import { IUserSession } from '@multiplayer/types'
 import { UserSessionCache } from '../cache'
+// Imported from the module, not the access-control barrel: access-control/context imports helpers.
+import { resolveMemberProjectRoleId } from '../access-control/role'
 
 const augmentWithMemberProjectAccess = async (
   sessions: IUserSession[],
@@ -10,12 +12,11 @@ const augmentWithMemberProjectAccess = async (
     ...session,
     workspaces: await Promise.all(session.workspaces.map(async workspace => {
       const settings = await WorkspaceModel.getWorkspaceSettings(workspace._id)
+      const projectRoleId = resolveMemberProjectRoleId(settings)
 
-      if (settings?.memberProjectAccess?.enabled === false) {
+      if (!projectRoleId) {
         return workspace
       }
-
-      const projectRoleId = settings?.memberProjectAccess?.projectRoleId
 
       const coveredProjectIds = new Set<string>([
         ...workspace.projects.map(p => p._id.toString()),
@@ -30,7 +31,7 @@ const augmentWithMemberProjectAccess = async (
           _id: p._id.toString(),
           name: p.name,
           iconUrl: p.iconUrl,
-          role: projectRoleId?.toString() ?? '',
+          role: projectRoleId,
         }))
 
       if (!extraProjects.length) {

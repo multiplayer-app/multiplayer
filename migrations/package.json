@@ -4,6 +4,7 @@
   "dependencies": {
     "migrate-mongo": "14.0.7",
     "mongodb": "7.7.0",
-    "mongodb-connection-string-url": "7.0.2"
+    "mongodb-connection-string-url": "7.0.2",
+    "stripe": "16.9.0"
   }
 }

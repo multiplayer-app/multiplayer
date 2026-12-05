@@ -31,7 +31,6 @@
     "jest.config.js",
     "__tests__",
     "scripts",
-    "migrations",
     "static",
     "babel.config.js"
   ],

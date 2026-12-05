@@ -3,7 +3,6 @@ import {
   IntegrationModel,
   ProjectModel,
   EntityModel,
-  WorkspaceModel,
   ITokenDocument,
 } from '@multiplayer/models'
 import { ObjectId } from '@multiplayer/mongo'
@@ -113,8 +112,6 @@ export const buildUserContext = async (
     projectRoleId: string
   }[] = []
 
-  const workspaceSettings = await WorkspaceModel.getWorkspaceSettings(workspaceId)
-
   if (workspaceOwner || workspaceAdmin) {
     const _projects = await ProjectModel.getProjectIdsInWorkspace(workspaceId)
 
@@ -170,6 +167,9 @@ export const buildUserContext = async (
       }
     }
 
+    // Includes the implicit "Show all projects by default" projects: UserSessionHelper.get
+    // adds them with the role from resolveMemberProjectRoleId, so the context and the
+    // session the web app renders are built from the same data.
     for (let projectIndex = 0; projectIndex < workspace.projects.length; projectIndex++) {
       const projectId = workspace.projects[projectIndex]?._id?.toString()
       const projectRoleId = workspace.projects[projectIndex]?.role?.toString()
@@ -185,24 +185,6 @@ export const buildUserContext = async (
           projectRoleId.toString(),
         ]),
       })
-    }
-
-    if (workspaceSettings?.memberProjectAccess?.enabled !== false) {
-      const defaultRoleId = workspaceSettings?.memberProjectAccess?.projectRoleId
-      const allProjects = await ProjectModel.getProjectIdsInWorkspace(workspaceId)
-
-      for (let projectIndex = 0; projectIndex < allProjects.length; projectIndex++) {
-        const projectId = allProjects[projectIndex]?._id?.toString()
-
-        if (!projectId || projectsMapping.has(projectId)) {
-          continue
-        }
-
-        projectsMapping.set(projectId, {
-          projectId,
-          projectRoleIds: new Set(defaultRoleId ? [defaultRoleId.toString()] : []),
-        })
-      }
     }
   }
 

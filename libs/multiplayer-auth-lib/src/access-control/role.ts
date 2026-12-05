@@ -12,6 +12,7 @@ import {
   RoleAccessAction,
   ErrorMessage,
   IRole,
+  IWorkspaceSettings,
 } from '@multiplayer/types'
 import { mongoose } from '@multiplayer/mongo'
 import logger from '@multiplayer/logger'
@@ -34,7 +35,7 @@ export let projectAdminRole: IRoleDocument
 
 export let workspaceOwnerRole: IRoleDocument
 
-const loadRoles = async () => {
+export const loadRoles = async () => {
   const [
     _workspaceRoles,
     _projectRoles,
@@ -262,6 +263,52 @@ export const getProjectAdminRole = () => {
   projectAdminRole = _teamAdminRole
 
   return projectAdminRole
+}
+
+/**
+ * Single source of truth for the project role a workspace member implicitly
+ * gets on projects they are not assigned to (directly or via a team) when
+ * "Show all projects by default" is on.
+ *
+ * An unset `projectRoleId` means "inherit the system default PROJECT role",
+ * which is also what the settings UI displays. Anything that cannot be resolved
+ * to a loaded PROJECT role yields `undefined`: callers must then grant no
+ * implicit access (fail closed) rather than a project with an empty role set.
+ */
+export const resolveMemberProjectRoleId = (
+  settings?: Pick<IWorkspaceSettings, 'memberProjectAccess'> | null,
+): string | undefined => {
+  const memberProjectAccess = settings?.memberProjectAccess
+
+  if (memberProjectAccess?.enabled === false) {
+    return undefined
+  }
+
+  const projectRoles = roles[RoleType.PROJECT]
+  const configuredRoleId = memberProjectAccess?.projectRoleId?.toString()
+
+  if (configuredRoleId) {
+    if (projectRoles.some(role => role._id.equals(configuredRoleId))) {
+      return configuredRoleId
+    }
+
+    logger.error(
+      { projectRoleId: configuredRoleId },
+      '[ACCESS] Member project access role is not a known project role',
+    )
+
+    return undefined
+  }
+
+  const defaultRole = projectRoles.find(role => role.default)
+
+  if (!defaultRole) {
+    logger.error('[ACCESS] Default project role not found in memory')
+
+    return undefined
+  }
+
+  return defaultRole._id.toString()
 }
 
 export const getWorkspaceOwnerRole = () => {

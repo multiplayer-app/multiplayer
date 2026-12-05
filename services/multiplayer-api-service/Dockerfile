@@ -28,6 +28,16 @@ RUN --mount=type=cache,id=turbo,target=/app/.turbo turbo build
 
 
 
+# MongoDB migrations (not a pnpm workspace package, so turbo prune does not include them)
+FROM node:${NODE_VERSION}-bookworm-slim AS migrations
+WORKDIR /app/migrations
+COPY migrations/package.json migrations/package-lock.json ./
+RUN --mount=type=cache,id=npm,target=/root/.npm \
+  npm ci --omit=dev --no-audit --no-fund
+COPY migrations/ ./
+
+
+
 FROM node:${NODE_VERSION}-bookworm-slim AS runner
 ARG SERVICE_VERSION
 ENV SERVICE_VERSION=$SERVICE_VERSION
@@ -57,6 +67,10 @@ ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 
 # USER node
 COPY --from=builder /app /app
+COPY --from=migrations /app/migrations /app/migrations
+COPY --chmod=755 ${SERVICE_FOLDER}/docker-entrypoint.sh /usr/local/bin/api-entrypoint.sh
 
 EXPOSE 3000
-CMD node ./dist/index.js
+# Runs pending migrations (MIGRATE_ON_START=false to skip), then execs CMD.
+ENTRYPOINT ["api-entrypoint.sh"]
+CMD ["node", "./dist/index.js"]
