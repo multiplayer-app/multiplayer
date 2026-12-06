@@ -6,11 +6,8 @@ import { IThread } from '../thread'
 import { IProjectBranch } from '../project-branch'
 import {
   EntityType,
-  RadarDetectionEntityType,
   ProjectLinkObjectType,
 } from '../enums'
-import { IRadarDetectionParam } from '../radar-detection-param'
-import { IRadarDetection } from '../radar-detection'
 
 export enum CollaborationAMQPMessageType {
   ENTITY_COMMIT_CREATED = 'ENTITY_COMMIT_CREATED',
@@ -104,16 +101,6 @@ export interface IntegrationUpdateMessage {
   integrationId: string
 }
 
-export interface ApplyDetectionMessage {
-  workspaceId: string
-  projectId: string
-  projectBranchId: string
-  type: RadarDetectionEntityType
-  platformEntityId: string
-  integrationId: string
-  detection: IRadarDetectionParam | IRadarDetection
-}
-
 export interface ProjectLinkDeletedMessage {
   workspaceId: string,
   projectId: string,
@@ -126,10 +113,6 @@ export interface ProjectLinkDeletedMessage {
   targetObjectType?: ProjectLinkObjectType
   sourceEntityType?: EntityType
   targetEntityType?: EntityType
-}
-
-export interface MoveDebugSessionDataToS3Message {
-  debugSessionId: string
 }
 
 export interface EntityDeletedEventMessage {

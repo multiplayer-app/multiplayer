@@ -14,7 +14,6 @@
 | `INTERNAL_VERSION_SERVICE_URI`                        |                                                 |   ✘      | `http://localhost:3000/internal/v0/version`   |
 | `INTERNAL_GIT_SERVICE_URI`                            |                                                 |   ✘      | `http://localhost:3000/internal/v0/git`       |
 | `INTERNAL_COLLABORATION_SERVICE_URI`                  |                                                 |   ✘      | `http://localhost:3002/internal/v0/collaboration` |
-| `AMQP_RADAR_DETECTION_APPLY_QUEUE`                    | radar detection apply queue                     |   ✘      | `radar-detection-apply`                       |
 | `AMQP_EVENT_QUEUE`                                    |                                                 |   ✘      | `event`                                       |
 | `AMQP_RADAR_EVENT_QUEUE`                              |                                                 |   ✘      | `radar-event`                                 |
 | `INTEGRATION_JWT_SECRET`                              |                                                 |   ✘      | `sample_jwt_secret`                           |
@@ -27,9 +26,8 @@
 | `REDIS_OTEL_TRACE_ID_CACHE_TTL`                       |                                                 |   ✘      | 10                                            |
 | `REDIS_OTEL_DEBUG_SESSION_CACHE_PREFIX`               |                                                 |   ✘      | `debug_session:`                              |
 | `REDIS_OTEL_DEBUG_SESSION_CACHE_TTL`                  |                                                 |   ✘      | 10                                            |
-| `REDIS_OTEL_FLOW_KEY_CACHE_PREFIX`                    |                                                 |   ✘      | `flow_key:`                                    |
 | `REDIS_OTEL_FLOW_DATA_CACHE_PREFIX`                   |                                                 |   ✘      | `flow:`                                        |
-| `REDIS_OTEL_FLOW_KEY_CACHE_TTL`                       |                                                 |   ✘      | 10                                            |
+| `REDIS_OTEL_FLOW_KEY_CACHE_TTL`                       | seconds without new spans before a trace's flow is built |   ✘      | 10                                            |
 | `REDIS_DEBUG_SESSION_CACHE_PREFIX`                    |                                                 |   ✘      | `debug_session:`                              |
 | `DEBUG_SESSION_MAX_DURATION_SECONDS`                  |                                                 |   ✘      | 300                                           |
 | `S3_DEBUG_SESSIONS_BUCKET`                            |                                                 |   ✘      | `debug-sessions-bucket`                       |
@@ -182,7 +180,7 @@ TTL toDateTime(Timestamp) + toIntervalHour(3);
 
 -- Continuous (always-on, rolling-buffer) debug sessions write into these same
 -- rrweb_events/otel_traces/otel_logs tables - same 3-hour TTL as manual sessions, so
--- the async debug-session-move-s3 archival job always has time to run first.
+-- the move of a finished session's data to S3 always has time to run first.
 ```
 
 `debug_session` is the only database a fresh ClickHouse/DuckDB instance needs. The

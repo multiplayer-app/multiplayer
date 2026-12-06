@@ -34,15 +34,16 @@ import {
   type IExportTraceServiceRequest,
 } from '../types'
 import {
-  ActiveAutoMergeCache,
   DetectionCache,
 } from '../cache'
 import {
   OtlpLib,
+  RadarDetectionLib,
 } from '../libs'
 import {
   WorkspaceService,
   IntegrationService,
+  DetectionApplyService,
   FlowService,
   ReleaseService,
 } from '../services'
@@ -127,6 +128,50 @@ export const createDetections = async (radarDetections: IRadarDetection[]) => {
   ])
 
   logger.debug(`Upserted ${liveDetections.length} radar-observed / ${docsDetections.length} documented detections to mongo`)
+}
+
+// Records that a catalog entity documents a component or an environment, under its name and
+// each of its aliases. A detection seen in traffic under one of them becomes "in the catalog".
+export const documentEntity = async ({
+  workspaceId,
+  projectId,
+  entityId,
+  type,
+  names,
+  tags = [],
+}: {
+  workspaceId: string
+  projectId: string
+  entityId: string
+  type: RadarDetectionType.SERVICE | RadarDetectionType.ENVIRONMENT
+  names: string[]
+  tags?: [string, string][]
+}): Promise<void> => {
+  const nameField = type === RadarDetectionType.ENVIRONMENT ? 'environmentName' : 'componentName'
+  const lowerCaseNames = names.map(name => name.toLowerCase())
+
+  const detections = lowerCaseNames.map((name, index) => {
+    const detection: Omit<IRadarDetection, 'id' | 'collapse_id'> = {
+      Sign: RadarDetectionSource.DOCS,
+      workspaceId,
+      projectId,
+      entityId,
+      type,
+      [nameField]: name,
+      componentAliasName: index !== 0,
+      tags,
+      Timestamp: new Date(),
+    }
+
+    return {
+      ...detection,
+      id: RadarDetectionLib.getDetectionId(detection),
+      mainRefId: RadarDetectionLib.getDetectionId({ ...detection, [nameField]: lowerCaseNames[0] }),
+      collapse_id: RadarDetectionLib.getDetectionCollapseId(RadarDetectionSource.DOCS, detection),
+    }
+  })
+
+  await createDetections(detections)
 }
 
 export const deleteDetections = async (filter: RadarDetectionDeleteFilter) => {
@@ -581,10 +626,8 @@ export const documentTrace = async (
         ])
       }
 
-      const isAutoMergeActive = await ActiveAutoMergeCache.get(integration._id?.toString())
-      if (!isAutoMergeActive) {
-        await ActiveAutoMergeCache.set(integration._id?.toString())
-      }
+      // Detections just stored (once per detection cache period, not per trace)
+      void DetectionApplyService.applyIfNotDocumented(workspaceId, projectId, filteredDetections)
     }
 
     if (

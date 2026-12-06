@@ -1,11 +1,7 @@
 import * as redis from 'redis'
 import type { RedisClientType, SetOptions } from 'redis'
 import logger from '@multiplayer/logger'
-import {
-  REDIS_URI as _REDIS_URI,
-  REDIS_DB,
-  isLocalEnv,
-} from './config'
+import { REDIS_URI as _REDIS_URI } from './config'
 
 export const REDIS_URI = _REDIS_URI
 
@@ -14,7 +10,6 @@ const REDIS_URI_MASKED = REDIS_URI?.replace(/:\/\/(.*):(.*)@/, '://***:***@')
 export type RedisClient = RedisClientType<any, any, any, 2, {}>
 
 export let client: RedisClient
-let clientForSubscriptions: RedisClient
 
 export const createClient = (redisUri?: string): RedisClient => {
   const _client = redis.createClient({
@@ -217,26 +212,6 @@ export const mset = async (
   }
 }
 
-export const subscribeOnExpire = async (fn) => {
-  try {
-    if (!clientForSubscriptions) {
-      clientForSubscriptions = createClient()
-      await clientForSubscriptions.connect()
-      if (isLocalEnv) {
-        await clientForSubscriptions.sendCommand(['config', 'set', 'notify-keyspace-events', 'Ex'])
-      }
-    }
-
-    await clientForSubscriptions.subscribe(`__keyevent@${REDIS_DB}__:expired`, fn)
-  } catch (error: any) {
-    if (!error.stack) {
-      throw new Error(error)
-    }
-
-    throw error
-  }
-}
-
 export const lockKey = async (
   key: string,
   expireInSeconds = 10,
@@ -273,7 +248,6 @@ export default {
   deleteByPattern,
   mset,
   mget,
-  subscribeOnExpire,
   ping,
   lockKey,
 }

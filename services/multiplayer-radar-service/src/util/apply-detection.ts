@@ -23,6 +23,29 @@ import * as PlatformUtil from './platform.util'
 import { shareEntityUpdate } from '../amqp'
 import { slugifyString } from '@multiplayer/util-shared'
 
+type DocumentedEntity = Pick<IEntity, 'key'> & {
+  entityId: { toString(): string }
+  keyAliases?: string[]
+  tags?: { key?: string, value?: string }[]
+}
+
+// Marks the detection as being in the catalog as soon as its entity is there. The API also
+// announces a created entity as an event, whose handler records the same thing: this does not
+// wait for that round trip, and covers an entity that was in the catalog all along.
+const documentEntity = (
+  workspaceId: string,
+  projectId: string,
+  type: RadarDetectionType.SERVICE | RadarDetectionType.ENVIRONMENT,
+  entity: DocumentedEntity,
+): Promise<void> => RadarDetectionService.documentEntity({
+  workspaceId,
+  projectId,
+  entityId: entity.entityId.toString(),
+  type,
+  names: [entity.key, ...entity.keyAliases || []],
+  tags: (entity.tags || []).map(tag => [tag.key || '', tag.value || '']),
+})
+
 export const applyEnvironmentDetection = async (
   detection: IRadarDetection,
   workspaceId: string,
@@ -32,15 +55,13 @@ export const applyEnvironmentDetection = async (
 ): Promise<void> => {
 
   if (!detection.environmentName) {
-    logger.error(`[APPLY-DETECTION] Failed to get environmentName for detection ${detection.id}`)
-    return
+    throw new Error(`Missing environmentName in detection ${detection.id}`)
   }
 
   const environmentName = detection.environmentName
 
   if (environmentName !== slugifyString(environmentName)) {
-    logger.error(`[APPLY-DETECTION] Invalid slugification of environmentName: ${environmentName}`)
-    return
+    throw new Error(`Environment name is not a valid key: ${environmentName}`)
   }
 
   const [existingEnvironmentEntity] = await EntityService.getEntitiesByKeys(
@@ -51,28 +72,31 @@ export const applyEnvironmentDetection = async (
     EntityType.ENVIRONMENT,
   )
 
-  if (existingEnvironmentEntity) {
-    return
+  let environmentEntity: DocumentedEntity = existingEnvironmentEntity
+
+  if (!environmentEntity) {
+    let versionService
+    if (cookie) {
+      versionService = new VersionService(cookie)
+    } else {
+      versionService = new InternalVersionService()
+    }
+
+    const createdEntity = await versionService.createEntity({
+      workspaceId,
+      projectId,
+      branchId: projectBranchId,
+      payload: {
+        key: environmentName,
+        type: EntityType.ENVIRONMENT,
+        path: '/',
+        archived: false,
+      },
+    })
+    environmentEntity = createdEntity.entity
   }
 
-  let versionService
-  if (cookie) {
-    versionService = new VersionService(cookie)
-  } else {
-    versionService = new InternalVersionService()
-  }
-
-  await versionService.createEntity({
-    workspaceId,
-    projectId,
-    branchId: projectBranchId,
-    payload: {
-      key: environmentName,
-      type: EntityType.ENVIRONMENT,
-      path: '/',
-      archived: false,
-    },
-  })
+  await documentEntity(workspaceId, projectId, RadarDetectionType.ENVIRONMENT, environmentEntity)
 }
 
 export const applyDependencyDetection = async (
@@ -306,6 +330,8 @@ export const applyServiceDetection = async (
     })
     componentEntity = createdEntity.entity
   }
+
+  await documentEntity(workspaceId, projectId, RadarDetectionType.SERVICE, componentEntity)
 
   if (platformEntityId) {
     const platformDoc = await PlatformUtil.getPlatform(

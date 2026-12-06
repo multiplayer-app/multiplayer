@@ -9,7 +9,7 @@ import { kafkaConsumer, kafkaStoreConsumer, kafkaProducer } from './libs'
 import { Store } from './store'
 import * as StoreLeaderElection from './store/leader-election'
 import * as StoreLeaderListener from './store/leader-listener'
-import { checkpointActiveDebugSessionsToS3 } from './worker/debug-session.worker'
+import { checkpointActiveDebugSessionsToS3, stopFinalizingDebugSessions } from './worker/debug-session.worker'
 
 const httpServer = http.createServer(app)
 
@@ -39,6 +39,7 @@ const exitHandler = async (error: any) => {
   // TTL (see leader-election.ts).
   await StoreLeaderListener.stop()
   await kafkaStoreConsumer.disconnect()
+  await stopFinalizingDebugSessions()
   await checkpointActiveDebugSessionsToS3()
   await StoreLeaderElection.stop()
   await Store.disconnect()

@@ -40,13 +40,6 @@ import {
   ProjectBranchService,
 } from '../services'
 
-// const autoApplyRadarDetectionOnIntegrationUpdate = async (message: { variables: IntegrationUpdateMessage }) => {
-//   const {
-//     integrationId,
-//   } = message.variables
-//   await IntegrationLib.addNotAppliedDetectionsToAutoMergeQueue(integrationId)
-// }
-
 const handleOpenApiDocChange = async (
   workspaceId: string,
   projectId: string,
@@ -703,41 +696,14 @@ const handlePlatformComponentCreate = async (message: { variables: EntityCreated
     return
   }
 
-  const componentNames = [
-    entityName,
-    ...keyAliases,
-  ].map(name => name.toLowerCase())
-
-  const detections: IRadarDetection[] = []
-
-  for (const [componentNameIndex, componentName] of componentNames.entries()) {
-    const detection: Omit<IRadarDetection, 'id' | 'collapse_id'> = {
-      Sign: RadarDetectionSource.DOCS,
-      workspaceId,
-      projectId,
-      entityId,
-      type: RadarDetectionType.SERVICE,
-      componentName,
-      componentAliasName: componentNameIndex !== 0,
-      tags: formattedTags,
-      Timestamp: new Date(),
-    }
-
-    detections.push({
-      ...detection,
-      id: RadarDetectionLib.getDetectionId(detection),
-      collapse_id: RadarDetectionLib.getDetectionCollapseId(
-        RadarDetectionSource.DOCS,
-        detection,
-      ),
-      mainRefId: RadarDetectionLib.getDetectionId({
-        ...detection,
-        componentName: componentNames[0],
-      }),
-    })
-  }
-
-  await RadarDetectionService.createDetections(detections)
+  await RadarDetectionService.documentEntity({
+    workspaceId,
+    projectId,
+    entityId,
+    type: RadarDetectionType.SERVICE,
+    names: [entityName, ...keyAliases],
+    tags: formattedTags,
+  })
 }
 
 const handlePlatformComponentUpdate = async (message: {
@@ -944,41 +910,14 @@ const handleEnvironmentCreate = async (message: { variables: EntityCreatedMessag
     return
   }
 
-  const environmentNames = [
-    entityName,
-    ...keyAliases,
-  ].map(name => name.toLowerCase())
-
-  const detections: IRadarDetection[] = []
-
-  for (const [environmentNameIndex, environmentName] of environmentNames.entries()) {
-    const detection: Omit<IRadarDetection, 'id' | 'collapse_id'> = {
-      Sign: RadarDetectionSource.DOCS,
-      workspaceId,
-      projectId,
-      entityId,
-      type: RadarDetectionType.ENVIRONMENT,
-      environmentName,
-      componentAliasName: environmentNameIndex !== 0,
-      tags: formattedTags,
-      Timestamp: new Date(),
-    }
-
-    detections.push({
-      ...detection,
-      id: RadarDetectionLib.getDetectionId(detection),
-      mainRefId: RadarDetectionLib.getDetectionId({
-        ...detection,
-        environmentName: environmentNames[0],
-      }),
-      collapse_id: RadarDetectionLib.getDetectionCollapseId(
-        RadarDetectionSource.DOCS,
-        detection,
-      ),
-    })
-  }
-
-  await RadarDetectionService.createDetections(detections)
+  await RadarDetectionService.documentEntity({
+    workspaceId,
+    projectId,
+    entityId,
+    type: RadarDetectionType.ENVIRONMENT,
+    names: [entityName, ...keyAliases],
+    tags: formattedTags,
+  })
 }
 
 const handleEnvironmentUpdate = async (message: {
