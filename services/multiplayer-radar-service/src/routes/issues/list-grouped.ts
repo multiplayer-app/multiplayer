@@ -32,9 +32,14 @@ export default async (req: Request, res: Response, next: NextFunction) => {
       'metrics.to': metricsTo,
       'metrics.granularity': metricsGranularity,
       groupBy,
+      includeSymptoms,
       ...filters
     } = req.query
     const groupByField = groupBy as IssueGroupBy || IssueGroupBy.COMPONENT_HASH
+    // A lookup of known issues by their keys (an issue page, an alert's link) finds them even when
+    // they are symptoms; only a listing leaves symptoms out unless asked for
+    const isLookup = ['hash', 'titleHash', 'componentHash', 'customHash']
+      .some(key => filters[key] !== undefined)
     const skip = 'skip' in req.query ? Number(req.query.skip) : 0
     const limit = 'limit' in req.query ? Number(req.query.limit) : ModelsConfig.LIMIT
     const sortDirection = 'sortDirection' in req.query ? Number(_sortDirection) : undefined
@@ -55,6 +60,8 @@ export default async (req: Request, res: Response, next: NextFunction) => {
         workspace: workspaceId,
         project: projectId,
         archived: false,
+        // An error that only surfaced another one is listed under its root cause
+        excludeSymptoms: !includeSymptoms && !isLookup,
         ...(filters || {}),
       }, {
         skip,

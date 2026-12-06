@@ -1,9 +1,71 @@
-import { Box, BoxProps, HStack, StackProps, VStack } from "@chakra-ui/react";
+import {
+  Box,
+  BoxProps,
+  HStack,
+  Link,
+  StackProps,
+  Text,
+  VStack,
+} from "@chakra-ui/react";
 import { IIssue } from "@multiplayer/types";
+import { isActiveRootCause } from "@multiplayer/util-shared";
 import { ReactNode } from "react";
+import { Link as RouterLink, useParams } from "react-router-dom";
 import MonoText from "shared/components/MonoText";
 import TimeAgo from "shared/components/TimeAgo";
+import { ProjectSourceType } from "shared/models/enums";
+import { buildProjectBasePath } from "shared/navigation/defaultProjectPath";
 import { useIssue } from "shared/providers/IssueContext";
+import { useWorkspace } from "shared/providers/WorkspaceContext";
+
+// The services an issue occurs in: a grouped issue lists all of them
+const getServiceNames = (issue: IIssue) =>
+  issue.service?.serviceNames?.length
+    ? issue.service.serviceNames
+    : issue.service?.serviceName
+    ? [issue.service.serviceName]
+    : [];
+
+// The error this issue only surfaced (propagated up the call chain): the fix belongs there
+const RootCauseBanner = ({ issue }: { issue: IIssue }) => {
+  const {
+    workspaceId = "",
+    projectId = "",
+    branchId = "default",
+  } = useParams();
+  const { isPublic } = useWorkspace();
+  const rootCause = issue.rootCause;
+
+  // An expired link no longer makes the issue a symptom (it is listed again)
+  if (!rootCause || !isActiveRootCause(rootCause)) return null;
+
+  const path = `${buildProjectBasePath(
+    workspaceId,
+    projectId,
+    branchId,
+    isPublic
+  )}/${ProjectSourceType.ISSUES}/issue/${
+    rootCause.titleHash
+  }?componentHash=${encodeURIComponent(rootCause.componentHash)}`;
+
+  return (
+    <Box
+      p="3"
+      border="1px solid"
+      borderColor="border.primary"
+      borderRadius="md"
+      bg="bg.surface"
+    >
+      <Text fontSize="sm" color="muted">
+        Caused by an error in {rootCause.serviceName}, seen in the same trace:
+      </Text>
+      <Link as={RouterLink} to={path} fontSize="sm" fontWeight="medium">
+        {rootCause.type ? `${rootCause.type}: ` : ""}
+        {rootCause.title}
+      </Link>
+    </Box>
+  );
+};
 
 const IssueDetails = (props: StackProps) => {
   const { issue } = useIssue();
@@ -17,6 +79,7 @@ const IssueDetails = (props: StackProps) => {
 
   return (
     <VStack p="4" gap="4" align="stretch" {...props}>
+      <RootCauseBanner issue={issue} />
       <DetailItem
         label="Title:"
         value={issue.title}
@@ -29,7 +92,12 @@ const IssueDetails = (props: StackProps) => {
       />
       {issue.service && (
         <>
-          <DetailItem label="Component:" value={issue.service.serviceName} />
+          <DetailItem
+            label={
+              getServiceNames(issue).length > 1 ? "Components:" : "Component:"
+            }
+            value={getServiceNames(issue).join(", ")}
+          />
           {env.length > 0 && (
             <DetailItem label="Environment:" value={env.join(", ")} />
           )}
@@ -45,6 +113,12 @@ const IssueDetails = (props: StackProps) => {
           )}
           {issue.metadata.httpTarget && (
             <DetailItem label="Target:" value={issue.metadata.httpTarget} />
+          )}
+          {issue.metadata.httpStatusCode && (
+            <DetailItem
+              label="HTTP status:"
+              value={issue.metadata.httpStatusCode}
+            />
           )}
           {issue.metadata.value && (
             <DetailItem label="Value:" value={issue.metadata.value} />
@@ -104,7 +178,12 @@ export const IssueDetailsContent = ({ issue }: { issue: IIssue }) => {
       <Box fontWeight="medium">Details</Box>
       {issue.service && (
         <>
-          <DetailItem label="Component:" value={issue.service.serviceName} />
+          <DetailItem
+            label={
+              getServiceNames(issue).length > 1 ? "Components:" : "Component:"
+            }
+            value={getServiceNames(issue).join(", ")}
+          />
           {env.length > 0 && (
             <DetailItem label="Environment:" value={env.join(", ")} />
           )}
@@ -126,6 +205,12 @@ export const IssueDetailsContent = ({ issue }: { issue: IIssue }) => {
           )}
           {issue.metadata.httpTarget && (
             <DetailItem label="Target:" value={issue.metadata.httpTarget} />
+          )}
+          {issue.metadata.httpStatusCode && (
+            <DetailItem
+              label="HTTP status:"
+              value={issue.metadata.httpStatusCode}
+            />
           )}
           {issue.metadata.httpUrl && (
             <DetailItem label="URL:" value={issue.metadata.httpUrl} />

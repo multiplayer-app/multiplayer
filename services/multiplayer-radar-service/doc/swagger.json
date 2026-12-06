@@ -4830,6 +4830,15 @@
               ]
             },
             "required": false
+          },
+          {
+            "name": "includeSymptoms",
+            "in": "query",
+            "description": "Also list issues that only surfaced another issue of the same trace (rootCause set and seen within the last 7 days). Left out by default unless the issues are looked up by hash, titleHash, componentHash or customHash.",
+            "schema": {
+              "type": "boolean"
+            },
+            "required": false
           }
         ],
         "produces": [
@@ -11416,6 +11425,39 @@
           "severity": {
             "$ref": "#/components/schemas/IssueSeverityLevelEnum"
           },
+          "autoSeverity": {
+            "type": "boolean",
+            "description": "The severity was guessed when the issue was created, not triaged by a user"
+          },
+          "fingerprintVersion": {
+            "type": "number",
+            "description": "Version of the algorithm that computed the issue's hashes and title"
+          },
+          "rootCause": {
+            "type": "object",
+            "description": "Set when this issue only surfaced another issue of the same trace (a caller wrapping a failed request, a handler rethrowing). Holds while linkedAt is within the last 7 days; a trace showing the link again refreshes it",
+            "properties": {
+              "componentHash": {
+                "type": "string"
+              },
+              "titleHash": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "serviceName": {
+                "type": "string"
+              },
+              "linkedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          },
           "category": {
             "$ref": "#/components/schemas/IssueCategoryEnum"
           },
@@ -11432,6 +11474,9 @@
                 "type": "string"
               },
               "spanKind": {
+                "type": "number"
+              },
+              "httpStatusCode": {
                 "type": "number"
               },
               "httpTarget": {
@@ -11746,6 +11791,21 @@
       "GlobalIssuesSettings": {
         "type": "object",
         "properties": {
+          "ignoreClientErrors": {
+            "type": "boolean",
+            "description": "4xx responses of incoming requests are not issues (default true)"
+          },
+          "ignoreKnownNoise": {
+            "type": "boolean",
+            "description": "Errors nobody fixes are not issues: cloud metadata and telemetry probes, browser ResizeObserver warnings, opaque cross-origin script errors (default true)"
+          },
+          "ignoreRules": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/IssueIgnoreRule"
+            }
+          },
           "createOnlyForCategories": {
             "type": "array",
             "items": {
@@ -11754,9 +11814,63 @@
           }
         }
       },
+      "IssueIgnoreRule": {
+        "type": "object",
+        "required": [
+          "field",
+          "match",
+          "value"
+        ],
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string",
+            "enum": [
+              "MESSAGE",
+              "TYPE",
+              "SERVICE",
+              "URL"
+            ]
+          },
+          "match": {
+            "type": "string",
+            "enum": [
+              "CONTAINS",
+              "EQUALS",
+              "REGEX"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Compared case-insensitively. A REGEX value is at most 200 characters in RE2 syntax (no back-references or lookaround); it is also matched against the message and URL as recorded, before ids are masked"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
       "UpdateGlobalIssuesSettingsPayload": {
         "type": "object",
         "properties": {
+          "ignoreClientErrors": {
+            "type": "boolean",
+            "description": "4xx responses of incoming requests are not issues (default true)"
+          },
+          "ignoreKnownNoise": {
+            "type": "boolean",
+            "description": "Errors nobody fixes are not issues: cloud metadata and telemetry probes, browser ResizeObserver warnings, opaque cross-origin script errors (default true)"
+          },
+          "ignoreRules": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/IssueIgnoreRule"
+            }
+          },
           "createOnlyForCategories": {
             "type": "array",
             "items": {

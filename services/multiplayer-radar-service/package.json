@@ -60,6 +60,7 @@
     "kafkajs": "2.2.4",
     "node-cache": "5.1.2",
     "openai": "4.40.0",
+    "re2js": "2.10.0",
     "restify-errors": "8.0.2",
     "socket.io": "4.8.3",
     "stream-json": "^1.9.1",

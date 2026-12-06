@@ -4,10 +4,12 @@ import {
   ProjectService,
   IntegrationService,
 } from '../services'
+import { getSkipReason, type IssueRawValues } from './issue-filter.lib'
 
 export const shouldCreateIssue = async (
   issue: IIssue,
   integrationId: string,
+  raw: IssueRawValues = {},
 ): Promise<boolean> => {
   const integration = await IntegrationService.getIntegrationById(integrationId)
 
@@ -19,20 +21,18 @@ export const shouldCreateIssue = async (
 
   const project = await ProjectService.getProject(issue.project)
 
-  const issuesSettings = project.settings.issue
+  const skipReason = getSkipReason(issue, project?.settings?.issue, raw)
 
-  // No categories selected means no restriction
-  const categories = issuesSettings?.createOnlyForCategories || []
-  const shouldCreate = !categories.length || categories.includes(issue.category)
+  if (skipReason) {
+    logger.debug(
+      {
+        category: issue.category,
+        titleHash: issue.titleHash,
+        skipReason,
+      },
+      '[ISSUE_SETTINGS_LIB] Error span is not an issue',
+    )
+  }
 
-  logger.debug(
-    {
-      category: issue.category,
-      createOnlyForCategories: issuesSettings.createOnlyForCategories,
-      shouldCreate,
-    },
-    '[ISSUE_SETTINGS_LIB] Should issue be created with category',
-  )
-
-  return shouldCreate
+  return !skipReason
 }

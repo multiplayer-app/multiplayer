@@ -28,10 +28,37 @@ export interface ITraceLink {
   urlTemplate?: string
 }
 
+export enum IssueIgnoreRuleField {
+  MESSAGE = 'MESSAGE',
+  TYPE = 'TYPE',
+  SERVICE = 'SERVICE',
+  URL = 'URL',
+}
+
+export enum IssueIgnoreRuleMatch {
+  CONTAINS = 'CONTAINS',
+  EQUALS = 'EQUALS',
+  REGEX = 'REGEX',
+}
+
+export interface IIssueIgnoreRule {
+  _id?: string
+  field: IssueIgnoreRuleField
+  match: IssueIgnoreRuleMatch
+  value: string
+  enabled?: boolean
+}
+
 export interface IProjectSettings {
   traceLinks?: ITraceLink[]
   issue: {
     createOnlyForCategories: IssueCategoryEnum[],
+    // A 4xx response of an incoming request is the caller's mistake, not an issue (default true)
+    ignoreClientErrors?: boolean,
+    // Errors every app sees and nobody fixes: browser ResizeObserver warnings, cloud metadata
+    // probes, failing calls to telemetry vendors (default true)
+    ignoreKnownNoise?: boolean,
+    ignoreRules?: IIssueIgnoreRule[],
   }
   agent?: {
     fixabilityScoreThreshold?: number

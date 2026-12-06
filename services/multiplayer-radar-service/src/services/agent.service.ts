@@ -358,6 +358,9 @@ export const notifyDebuggingAgentToFixIssue = async (
       {
         issue: {
           ...(issue as IIssueDocument)?.toObject?.() || issue as IIssue,
+          // A guessed severity is no triage: the agent sets its own assessment on an issue
+          // without severity
+          ...(issue as IIssue).autoSeverity ? { severity: undefined } : {},
           url: issueUrl,
         },
         release: release?.toObject ? release.toObject() : release as IReleaseDocument | undefined,

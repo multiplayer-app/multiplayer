@@ -18,6 +18,7 @@ import {
   IAgent,
   MetricsGranularity,
   ITraceResolution,
+  IProject,
 } from "@multiplayer/types";
 import { radarInstance } from "shared/api";
 import { memoizeApiFunction } from "shared/helpers/api.helpers";
@@ -993,10 +994,12 @@ export const removeRemoteSessionRecordingConditions = (
   );
 };
 
+type IssuesSettings = IProject["settings"]["issue"];
+
 export const getGlobalIssuesSettings = (
   workspaceId: string,
   projectId: string
-): Promise<{ createOnlyForCategories: string[] }> => {
+): Promise<IssuesSettings> => {
   return radarInstance.get(
     `/workspaces/${workspaceId}/projects/${projectId}/issues-settings`
   );
@@ -1005,8 +1008,8 @@ export const getGlobalIssuesSettings = (
 export const updateGlobalIssuesSettings = (
   workspaceId: string,
   projectId: string,
-  body: { createOnlyForCategories: string[] }
-): Promise<{ createOnlyForCategories: string[] }> => {
+  body: Partial<IssuesSettings>
+): Promise<IssuesSettings> => {
   return radarInstance.patch(
     `/workspaces/${workspaceId}/projects/${projectId}/issues-settings`,
     body

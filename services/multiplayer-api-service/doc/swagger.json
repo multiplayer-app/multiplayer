@@ -6394,6 +6394,29 @@
                     "items": {
                       "$ref": "#/components/schemas/IssueCategoryEnum"
                     }
+                  },
+                  "ignoreClientErrors": {
+                    "type": "boolean",
+                    "description": "4xx responses of incoming requests are not issues (default true)"
+                  },
+                  "ignoreKnownNoise": {
+                    "type": "boolean",
+                    "description": "Errors nobody fixes are not issues: cloud metadata and telemetry probes, browser ResizeObserver warnings, opaque cross-origin script errors (default true)"
+                  },
+                  "ignoreRules": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "object",
+                      "required": ["field", "match", "value"],
+                      "properties": {
+                        "_id": { "type": "string" },
+                        "field": { "type": "string", "enum": ["MESSAGE", "TYPE", "SERVICE", "URL"] },
+                        "match": { "type": "string", "enum": ["CONTAINS", "EQUALS", "REGEX"] },
+                        "value": { "type": "string", "maxLength": 500 },
+                        "enabled": { "type": "boolean", "default": true }
+                      }
+                    }
                   }
                 }
               },
@@ -6487,6 +6510,29 @@
                     "items": {
                       "$ref": "#/components/schemas/IssueCategoryEnum"
                     }
+                  },
+                  "ignoreClientErrors": {
+                    "type": "boolean",
+                    "description": "4xx responses of incoming requests are not issues (default true)"
+                  },
+                  "ignoreKnownNoise": {
+                    "type": "boolean",
+                    "description": "Errors nobody fixes are not issues: cloud metadata and telemetry probes, browser ResizeObserver warnings, opaque cross-origin script errors (default true)"
+                  },
+                  "ignoreRules": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "object",
+                      "required": ["field", "match", "value"],
+                      "properties": {
+                        "_id": { "type": "string" },
+                        "field": { "type": "string", "enum": ["MESSAGE", "TYPE", "SERVICE", "URL"] },
+                        "match": { "type": "string", "enum": ["CONTAINS", "EQUALS", "REGEX"] },
+                        "value": { "type": "string", "maxLength": 500 },
+                        "enabled": { "type": "boolean", "default": true }
+                      }
+                    }
                   }
                 }
               },
@@ -6569,6 +6615,29 @@
                     "type": "array",
                     "items": {
                       "$ref": "#/components/schemas/IssueCategoryEnum"
+                    }
+                  },
+                  "ignoreClientErrors": {
+                    "type": "boolean",
+                    "description": "4xx responses of incoming requests are not issues (default true)"
+                  },
+                  "ignoreKnownNoise": {
+                    "type": "boolean",
+                    "description": "Errors nobody fixes are not issues: cloud metadata and telemetry probes, browser ResizeObserver warnings, opaque cross-origin script errors (default true)"
+                  },
+                  "ignoreRules": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "object",
+                      "required": ["field", "match", "value"],
+                      "properties": {
+                        "_id": { "type": "string" },
+                        "field": { "type": "string", "enum": ["MESSAGE", "TYPE", "SERVICE", "URL"] },
+                        "match": { "type": "string", "enum": ["CONTAINS", "EQUALS", "REGEX"] },
+                        "value": { "type": "string", "maxLength": 500 },
+                        "enabled": { "type": "boolean", "default": true }
+                      }
                     }
                   }
                 }

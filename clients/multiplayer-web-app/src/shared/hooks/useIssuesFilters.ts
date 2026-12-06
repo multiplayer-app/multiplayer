@@ -123,6 +123,7 @@ export const getCombinedIssuesFilters = (
     ...(filters["service.environmentSlug"] && {
       "service.environmentSlug": filters["service.environmentSlug"],
     }),
+    ...(filters.includeSymptoms && { includeSymptoms: true }),
     groupBy: ISSUE_HASH_KEY,
   };
   if (exclude?.length) {

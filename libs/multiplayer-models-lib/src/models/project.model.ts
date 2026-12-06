@@ -8,6 +8,8 @@ import {
   IProjectMember,
   IAccess,
   IssueCategoryEnum,
+  IssueIgnoreRuleField,
+  IssueIgnoreRuleMatch,
   TraceLinkType,
 } from '@multiplayer/types'
 import { SKIP, LIMIT } from '../config'
@@ -205,6 +207,35 @@ const ProjectSchema = new Schema({
       createOnlyForCategories: [{
         type: String,
         enum: Object.values(IssueCategoryEnum),
+      }],
+      ignoreClientErrors: {
+        type: Boolean,
+        default: true,
+      },
+      ignoreKnownNoise: {
+        type: Boolean,
+        default: true,
+      },
+      ignoreRules: [{
+        field: {
+          type: String,
+          enum: Object.values(IssueIgnoreRuleField),
+          required: true,
+        },
+        match: {
+          type: String,
+          enum: Object.values(IssueIgnoreRuleMatch),
+          required: true,
+        },
+        value: {
+          type: String,
+          required: true,
+          maxlength: 500,
+        },
+        enabled: {
+          type: Boolean,
+          default: true,
+        },
       }],
     },
     agent: {
