@@ -6,11 +6,14 @@ jest.mock('../src/services', () => ({
   },
   VersionService: jest.fn(),
   InternalVersionService: jest.fn().mockImplementation(() => ({
-    createEntity: jest.fn().mockResolvedValue(undefined),
+    createEntity: jest.fn().mockResolvedValue({ entity: { entityId: 'entity-1', key: 'production' } }),
   })),
+  RadarDetectionService: {
+    documentEntity: jest.fn().mockResolvedValue(undefined),
+  },
 }))
 
-import { EntityService } from '../src/services'
+import { EntityService, RadarDetectionService } from '../src/services'
 import { applyEnvironmentDetection } from '../src/util/apply-detection'
 
 const baseDetection = (overrides: Partial<IRadarDetection> = {}): IRadarDetection => ({
@@ -40,20 +43,24 @@ describe('applyEnvironmentDetection: reads the per-detection environmentName fie
     expect(EntityService.getEntitiesByKeys).toHaveBeenCalledWith(
       'w1', 'p1', ['production'], 'branch-1', 'environment',
     )
+    // The entity it created is what documents the detection from now on
+    expect(RadarDetectionService.documentEntity).toHaveBeenCalledWith(expect.objectContaining({
+      workspaceId: 'w1', projectId: 'p1', entityId: 'entity-1', type: RadarDetectionType.ENVIRONMENT, names: ['production'],
+    }))
   })
 
-  it('bails out without querying anything when environmentName is missing', async () => {
+  it('fails without querying anything when environmentName is missing', async () => {
     const detection = baseDetection({ environmentName: undefined })
 
-    await applyEnvironmentDetection(detection, 'w1', 'p1', 'branch-1')
+    await expect(applyEnvironmentDetection(detection, 'w1', 'p1', 'branch-1')).rejects.toThrow('Missing environmentName')
 
     expect(EntityService.getEntitiesByKeys).not.toHaveBeenCalled()
   })
 
-  it('bails out when environmentName is not already slugified', async () => {
+  it('fails when environmentName is not already slugified, so that the caller postpones it', async () => {
     const detection = baseDetection({ environmentName: 'Not Slug!' })
 
-    await applyEnvironmentDetection(detection, 'w1', 'p1', 'branch-1')
+    await expect(applyEnvironmentDetection(detection, 'w1', 'p1', 'branch-1')).rejects.toThrow('not a valid key')
 
     expect(EntityService.getEntitiesByKeys).not.toHaveBeenCalled()
   })

@@ -55,6 +55,7 @@ import {
   CLICKHOUSE_DEBUG_SESSION_RRWEB_TABLE_NAME,
   CLICKHOUSE_DEBUG_SESSION_TRACES_TABLE_NAME,
   CONTINUOUS_DEBUG_SESSION_DEBOUNCE_SECONDS,
+  DEBUG_SESSION_FINALIZE_GRACE_SECONDS,
   ANALYTICS_DB_ENGINE,
 } from '../config'
 import * as websocket from '../websocket'
@@ -147,6 +148,7 @@ export const saveContinuousDebugSession = async (
           startedAt,
           stoppedAt,
           durationInSeconds,
+          finalizeAt: DebugSessionService.getFinalizeAt(DEBUG_SESSION_FINALIZE_GRACE_SECONDS),
         },
       )
     }
@@ -162,6 +164,7 @@ export const saveContinuousDebugSession = async (
       startedAt,
       stoppedAt,
       durationInSeconds,
+      finalizeAt: DebugSessionService.getFinalizeAt(DEBUG_SESSION_FINALIZE_GRACE_SECONDS),
       continuousDebugSession: continuousDebugSessionShortId,
       ...(continuousDebugSession.debugSessionData || {}),
       ...debugSessionData,
@@ -317,6 +320,8 @@ export const moveContinuousDebugSessionDataFromChToS3 = async (
     throw new NotFoundError(`Debug session with id ${debugSessionId} not found`)
   }
 
+  const addedFileIds: ObjectId[] = []
+
   try {
     // ClickHouse performs the S3 export itself from inside its own container, so it
     // needs S3_EXPORT_HOST (reachable from ClickHouse's network context). DuckDB is
@@ -382,6 +387,7 @@ export const moveContinuousDebugSessionDataFromChToS3 = async (
         totalCount: totalLogs,
       },
     )
+    addedFileIds.push(s3LogsFileId)
 
     // move spans
     const spansTable = `${CLICKHOUSE_DEBUG_SESSION_DB}.${CLICKHOUSE_DEBUG_SESSION_TRACES_TABLE_NAME}`
@@ -426,6 +432,7 @@ export const moveContinuousDebugSessionDataFromChToS3 = async (
         totalCount: totalSpans,
       },
     )
+    addedFileIds.push(s3SpansFileId)
 
     // move rrweb events
     const [{ timestamp: nearestRrwebMetaTimestamp } = {}] = await Store.select(
@@ -515,6 +522,7 @@ export const moveContinuousDebugSessionDataFromChToS3 = async (
           totalCount: totalRrwebEvents,
         },
       )
+      addedFileIds.push(s3RrwebEvensFileId)
     }
 
     // Only mark the transfer finished once the session has actually stopped - this
@@ -543,9 +551,13 @@ export const moveContinuousDebugSessionDataFromChToS3 = async (
       '[CONTINUOUS_DEBUGGER] Finished moving debug session data to S3',
     )
   } catch (error) {
+    // The next attempt moves everything again: what this one stored would be listed twice
+    await DebugSessionModel.removeS3Files(debugSessionId, addedFileIds)
+      .catch(err => logger.error({ err }, 'Failed to remove S3 files of a failed move'))
+
     logger.error(
-      error,
       {
+        err: error,
         debugSessionId: debugSession._id.toString(),
         debugSessionShortId: debugSession.shortId,
       },

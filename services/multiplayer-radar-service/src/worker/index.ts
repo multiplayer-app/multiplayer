@@ -1,8 +1,6 @@
 export * as OtelTracesWorker from './otel-traces.worker'
 export * as OtelLogsWorker from './otel-logs.worker'
-export * as AutoApplyDetection from './auto-apply-detection'
 export { eventListener } from './event-listener'
-export * as FlowWorker from './flow.worker'
 export * as DebugSessionWorker from './debug-session.worker'
 export * as SessionNotesWorker from './session-notes.worker'
 export * as SocketWorker from './end-user.worker'

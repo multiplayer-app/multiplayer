@@ -36,6 +36,14 @@ export interface IRadarDetectionModel extends Model<IRadarDetectionDocument> {
 
   findDetectionById(id: string): Promise<IRadarDetectionDocument | null>
   findDetectionsByIds(ids: string[]): Promise<IRadarDetectionDocument[]>
+
+  findNotDocumented(
+    filter: { workspaceId: string, projectId: string, types: string[] },
+    limit: number,
+    now?: Date,
+  ): Promise<(IStoredRadarDetection & { applyAttempts?: number })[]>
+  hasNotDocumented(ids: string[], now?: Date): Promise<boolean>
+  postponeApply(id: string, retryAt: Date): Promise<void>
 }
 
 const RadarDetectionSchema = new Schema({
@@ -127,6 +135,16 @@ const RadarDetectionSchema = new Schema({
     type: Date,
     required: true,
   },
+
+  // Set when adding the detection to the catalog failed: it is not tried again before then
+  applyRetryAt: {
+    type: Date,
+    select: false,
+  },
+  applyAttempts: {
+    type: Number,
+    select: false,
+  },
 }, {
   timestamps: true,
 })
@@ -172,11 +190,52 @@ RadarDetectionSchema.statics.upsertDocumentation = async function (
         filter: { id },
         update: {
           $set: { ...fields, isDocumented: true },
+          $unset: { applyRetryAt: '', applyAttempts: '' },
           $setOnInsert: { id, isRadarObserved: false },
         },
         upsert: true,
       },
     })),
+  )
+}
+
+// Seen in traffic, not in the catalog, and not waiting out a failed attempt to add it
+const getNotDocumentedFilter = (now: Date) => ({
+  isRadarObserved: true,
+  isDocumented: false,
+  $or: [
+    { applyRetryAt: { $exists: false } },
+    { applyRetryAt: { $lte: now } },
+  ],
+})
+
+RadarDetectionSchema.statics.findNotDocumented = function (
+  { workspaceId, projectId, types }: { workspaceId: string, projectId: string, types: string[] },
+  limit: number,
+  now = new Date(),
+) {
+  return this.find({
+    workspaceId,
+    projectId,
+    type: { $in: types },
+    ...getNotDocumentedFilter(now),
+  })
+    .select('+applyAttempts')
+    .limit(limit)
+    .lean()
+}
+
+RadarDetectionSchema.statics.hasNotDocumented = async function (
+  ids: string[],
+  now = new Date(),
+): Promise<boolean> {
+  return !!await this.exists({ id: { $in: ids }, ...getNotDocumentedFilter(now) })
+}
+
+RadarDetectionSchema.statics.postponeApply = async function (id: string, retryAt: Date): Promise<void> {
+  await this.updateOne(
+    { id },
+    { $set: { applyRetryAt: retryAt }, $inc: { applyAttempts: 1 } },
   )
 }
 

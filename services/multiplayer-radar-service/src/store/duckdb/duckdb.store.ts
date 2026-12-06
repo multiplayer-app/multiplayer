@@ -316,7 +316,7 @@ const moveDataToS3 = async (
   await loadHttpfs()
 
   // SET s3_* is connection-scoped session state, and moveDataToS3 calls can run
-  // concurrently (AMQP_DEBUG_SESSION_MOVE_S3_QUEUE prefetches several at once) with
+  // concurrently (sessions are finalized several at once) with
   // different credentials/endpoints - each call must own its own connection so
   // concurrent moves can't clobber each other's S3 settings mid-flight.
   await withConnection(async conn => {

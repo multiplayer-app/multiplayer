@@ -24,7 +24,6 @@ import * as swagger from './swagger'
 import {
   OtelLogsWorker,
   OtelTracesWorker,
-  FlowWorker,
   DebugSessionWorker,
   SessionNotesWorker,
   SocketWorker,
@@ -52,16 +51,10 @@ import {
 } from './libs'
 import * as StoreLeaderElection from './store/leader-election'
 import * as StoreLeaderListener from './store/leader-listener'
-import * as IntegrationService from './services/integration.service'
 import debugSessionsAgent from './routes/debug-sessions-agent'
 import continuousDebugSessionsAgent from './routes/continuous-debug-sessions-agent'
 import remoteSessionsRecordingAgent from './routes/conditional-recording-agent'
 import metricsAgent from './routes/metrics-agent'
-import {
-  REDIS_DEBUG_SESSION_SHORT_ID_CACHE_PREFIX,
-  REDIS_OTEL_FLOW_KEY_CACHE_PREFIX,
-  REDIS_RADAR_DETECTION_ACTIVE_AUTO_MERGE_PREFIX,
-} from './config'
 
 // The 5 Store-backed topics (debug/continuous-debug-session spans+logs, error spans)
 // run on their own consumer/groupId so they can be gated by leadership when
@@ -124,19 +117,7 @@ const onLossLeadership = () => {
 }
 
 mongo.connect()
-redis.connect().then(async () => {
-  await redis.subscribeOnExpire(async (expiredKey: string) => {
-    if (expiredKey.startsWith(REDIS_OTEL_FLOW_KEY_CACHE_PREFIX)) {
-      await FlowWorker.createFlow(expiredKey)
-    } else if (expiredKey.startsWith(REDIS_DEBUG_SESSION_SHORT_ID_CACHE_PREFIX)) {
-      await DebugSessionWorker.stopDebugSession(expiredKey)
-    } else if (expiredKey.startsWith(REDIS_RADAR_DETECTION_ACTIVE_AUTO_MERGE_PREFIX)) {
-      await IntegrationService.addNotAppliedDetectionsToAutoMergeQueue(expiredKey)
-    } else {
-      // logger.debug({ expiredKey }, '[REDIS-LISTENER] Invalid expired key')
-    }
-  })
-
+redis.connect().then(() => {
   // No-op unless ANALYTICS_DB_ENGINE=duckdb (see leader-election.ts) - in clickhouse
   // mode these hooks simply never fire.
   StoreLeaderElection.start({ onGain: onGainLeadership, onLoss: onLossLeadership })
@@ -211,12 +192,7 @@ app.use(expressErrorHandlerMiddleware)
 
 amqp.init()
 
-new CronJob(
-  '*/20 * * * *',
-  DebugSessionWorker.stopStuckDebugSessions,
-  null,
-  true,
-)
+DebugSessionWorker.startFinalizingDebugSessions()
 
 new CronJob(
   '*/5 * * * *',

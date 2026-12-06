@@ -403,9 +403,8 @@ export class DebugSessionAgentNamespaceHandler {
       }
     } catch (error) {
       logger.error(
-        error,
         {
-          data,
+          err: error,
           event: DebugSessionAgentEvents.SET_USER_EVENT,
         },
         '[DEBUG_SESSION_AGENT_WEBSOCKET] Error in event handler',
@@ -467,8 +466,8 @@ export class DebugSessionAgentNamespaceHandler {
       }
     } catch (error) {
       logger.error(
-        error,
         {
+          err: error,
           event: DebugSessionAgentEvents.DEBUG_SESSION_STARTED,
         },
         '[DEBUG_SESSION_AGENT_WEBSOCKET] Error in event handler',
@@ -521,8 +520,8 @@ export class DebugSessionAgentNamespaceHandler {
       }
     } catch (error) {
       logger.error(
-        error,
         {
+          err: error,
           event: DebugSessionAgentEvents.DEBUG_SESSION_STOPPED,
         },
         '[DEBUG_SESSION_AGENT_WEBSOCKET] Error in event handler',
@@ -587,8 +586,8 @@ export class DebugSessionAgentNamespaceHandler {
       return endUser
     } catch (error) {
       logger.error(
-        error,
         {
+          err: error,
           event: EndUserEvents.END_USER_CONNECTED_EVENT,
         },
         '[DEBUG_SESSION_AGENT_WEBSOCKET] Error in event handler',
@@ -743,8 +742,10 @@ export class DebugSessionAgentNamespaceHandler {
       }, '[DEBUG_SESSION_AGENT_WEBSOCKET] Joined room')
     } catch (error) {
       logger.error(
-        error,
-        { event: DebugSessionAgentEvents.DEBUG_SESSION_SUBSCRIBE },
+        {
+          err: error,
+          event: DebugSessionAgentEvents.DEBUG_SESSION_SUBSCRIBE,
+        },
         '[DEBUG_SESSION_AGENT_WEBSOCKET] Error in event handler',
       )
     }
@@ -782,8 +783,8 @@ export class DebugSessionAgentNamespaceHandler {
       }, '[DEBUG_SESSION_AGENT_WEBSOCKET] Left room')
     } catch (error) {
       logger.error(
-        error,
         {
+          err: error,
           event: DebugSessionAgentEvents.DEBUG_SESSION_UNSUBSCRIBE,
         },
         '[DEBUG_SESSION_AGENT_WEBSOCKET] Error in event handler',

@@ -3,10 +3,8 @@ export const CORS_DOMAIN = process.env.CORS_DOMAIN || '*'
 export const API_PREFIX = process.env.API_PREFIX || '/v0/radar'
 export const SWAGGER_ENABLED = (process.env.SWAGGER_ENABLED || 'false') === 'true'
 
-export const AMQP_RADAR_DETECTION_APPLY_QUEUE = process.env.AMQP_RADAR_DETECTION_APPLY_QUEUE || 'radar-detection-apply'
 export const AMQP_EVENT_QUEUE = process.env.AMQP_EVENT_QUEUE || 'event'
 export const AMQP_RADAR_EVENT_QUEUE = process.env.AMQP_RADAR_EVENT_QUEUE || 'radar-event'
-export const AMQP_DEBUG_SESSION_MOVE_S3_QUEUE = process.env.AMQP_DEBUG_SESSION_MOVE_S3_QUEUE || 'debug-session-move-s3'
 // Store request/reply RPC queue (see src/store/remote/remote.store.ts,
 // src/store/leader-listener.ts) - only used when ANALYTICS_DB_ENGINE=duckdb.
 export const AMQP_STORE_RPC_QUEUE = process.env.AMQP_STORE_RPC_QUEUE || 'radar-duckdb-store-rpc'
@@ -60,11 +58,11 @@ export const CLICKHOUSE_DEBUG_SESSION_RRWEB_TABLE_NAME = process.env.CLICKHOUSE_
 export const CLICKHOUSE_DEBUG_SESSION_TRACES_TABLE_NAME = process.env.CLICKHOUSE_DEBUG_SESSION_TRACES_TABLE_NAME || 'otel_traces'
 export const CLICKHOUSE_DEBUG_SESSION_LOGS_TABLE_NAME = process.env.CLICKHOUSE_DEBUG_SESSION_LOGS_TABLE_NAME || 'otel_logs'
 
-export const REDIS_RADAR_DETECTION_ACTIVE_AUTO_MERGE_PREFIX = process.env.REDIS_RADAR_DETECTION_ACTIVE_AUTO_MERGE_PREFIX || 'auto_merge:'
-export const REDIS_RADAR_DETECTION_ACTIVE_AUTO_MERGE_LOCK_PREFIX = process.env.REDIS_RADAR_DETECTION_ACTIVE_AUTO_MERGE_LOCK_PREFIX || 'auto_merge_lock:'
-export const REDIS_RADAR_DETECTION_ACTIVE_AUTO_MERGE_TTL = process.env.REDIS_RADAR_DETECTION_ACTIVE_AUTO_MERGE_TTL
-  ? Number(process.env.REDIS_RADAR_DETECTION_ACTIVE_AUTO_MERGE_TTL)
-  : 10
+// One replica at a time adds a project's detected components and environments to its catalog
+export const REDIS_RADAR_DETECTION_APPLY_LOCK_PREFIX = process.env.REDIS_RADAR_DETECTION_APPLY_LOCK_PREFIX || 'detection_apply_lock:'
+export const RADAR_DETECTION_APPLY_LOCK_SECONDS = process.env.RADAR_DETECTION_APPLY_LOCK_SECONDS
+  ? Number(process.env.RADAR_DETECTION_APPLY_LOCK_SECONDS)
+  : 120
 
 export const REDIS_RELEASE_PREFIX = process.env.REDIS_RELEASE_PREFIX || 'release:'
 export const REDIS_RELEASE_TTL = process.env.REDIS_RELEASE_TTL
@@ -95,7 +93,6 @@ export const REDIS_ISSUE_RESOLVE_LOCK_TTL = process.env.REDIS_ISSUE_RESOLVE_LOCK
 export const REDIS_SOCKET_LOCK_KEY_PREFIX = process.env.REDIS_SOCKET_LOCK_KEY_PREFIX || 'socket_check_lock'
 
 export const REDIS_DEBUG_SESSION_SHORT_ID_CACHE_PREFIX = process.env.REDIS_DEBUG_SESSION_SHORT_ID_CACHE_PREFIX || 'debug_session_short_id:'
-export const REDIS_DEBUG_SESSION_LOCK_PREFIX = process.env.REDIS_DEBUG_SESSION_LOCK_PREFIX || 'debug_session_lock:'
 export const REDIS_DEBUG_SESSION_CACHE_PREFIX = process.env.REDIS_DEBUG_SESSION_CACHE_PREFIX || 'debug_session:'
 export const REDIS_DEBUG_SESSION_TTL = process.env.REDIS_DEBUG_SESSION_TTL
   ? Number(process.env.REDIS_DEBUG_SESSION_TTL)
@@ -103,6 +100,29 @@ export const REDIS_DEBUG_SESSION_TTL = process.env.REDIS_DEBUG_SESSION_TTL
 export const DEBUG_SESSION_MAX_DURATION_SECONDS = process.env.DEBUG_SESSION_MAX_DURATION_SECONDS
   ? Number(process.env.DEBUG_SESSION_MAX_DURATION_SECONDS)
   : 10 * 60 + 30
+// How long a stopped session waits for late spans and logs before its data is moved to S3
+export const DEBUG_SESSION_FINALIZE_GRACE_SECONDS = process.env.DEBUG_SESSION_FINALIZE_GRACE_SECONDS
+  ? Number(process.env.DEBUG_SESSION_FINALIZE_GRACE_SECONDS)
+  : 40
+// How often the replica in charge looks for sessions due to be finalized
+export const DEBUG_SESSION_FINALIZE_INTERVAL_SECONDS = process.env.DEBUG_SESSION_FINALIZE_INTERVAL_SECONDS
+  ? Number(process.env.DEBUG_SESSION_FINALIZE_INTERVAL_SECONDS)
+  : 10
+// A taken session is not taken again within this time: it has to outlast the slowest move to S3
+export const DEBUG_SESSION_FINALIZE_LEASE_SECONDS = process.env.DEBUG_SESSION_FINALIZE_LEASE_SECONDS
+  ? Number(process.env.DEBUG_SESSION_FINALIZE_LEASE_SECONDS)
+  : 5 * 60
+export const DEBUG_SESSION_FINALIZE_MAX_ATTEMPTS = process.env.DEBUG_SESSION_FINALIZE_MAX_ATTEMPTS
+  ? Number(process.env.DEBUG_SESSION_FINALIZE_MAX_ATTEMPTS)
+  : 24
+export const DEBUG_SESSION_FINALIZE_CONCURRENCY = process.env.DEBUG_SESSION_FINALIZE_CONCURRENCY
+  ? Number(process.env.DEBUG_SESSION_FINALIZE_CONCURRENCY)
+  : 3
+// How long a shutdown waits for the sessions being finalized before it goes on
+export const DEBUG_SESSION_FINALIZE_STOP_TIMEOUT_MS = process.env.DEBUG_SESSION_FINALIZE_STOP_TIMEOUT_MS
+  ? Number(process.env.DEBUG_SESSION_FINALIZE_STOP_TIMEOUT_MS)
+  : 5_000
+export const REDIS_DEBUG_SESSION_FINALIZE_TICK_LOCK = process.env.REDIS_DEBUG_SESSION_FINALIZE_TICK_LOCK || 'debug_session_finalize_tick'
 
 export const REDIS_CONTINUOUS_DEBUG_SESSION_PREFIX = process.env.REDIS_CONTINUOUS_DEBUG_SESSION_PREFIX || 'continuous_debug_session:'
 // export const REDIS_CONTINUOUS_DEBUG_SESSION_TTL = process.env.REDIS_CONTINUOUS_DEBUG_SESSION_TTL
@@ -164,12 +184,11 @@ export const REDIS_OTEL_SPAN_ID_CACHE_TTL = process.env.REDIS_OTEL_SPAN_ID_CACHE
   : 15 // 10 seconds
 
 
-export const REDIS_OTEL_FLOW_KEY_CACHE_PREFIX = process.env.REDIS_OTEL_FLOW_KEY_CACHE_PREFIX || 'flow_key:'
 export const REDIS_OTEL_FLOW_DATA_CACHE_PREFIX = process.env.REDIS_OTEL_FLOW_DATA_CACHE_PREFIX || 'flow:'
-export const REDIS_RADAR_FLOW_WORKER_LOCK_PREFIX = process.env.REDIS_RADAR_FLOW_WORKER_LOCK_PREFIX || 'flow_lock:'
-export const REDIS_OTEL_FLOW_KEY_CACHE_TTL = process.env.REDIS_OTEL_FLOW_KEY_CACHE_TTL
+// A trace's flow is built once no spans of the trace have arrived for this long
+export const FLOW_QUIET_PERIOD_MS = 1000 * (process.env.REDIS_OTEL_FLOW_KEY_CACHE_TTL
   ? Number(process.env.REDIS_OTEL_FLOW_KEY_CACHE_TTL)
-  : 10 // 10 seconds
+  : 10) // 10 seconds
 
 
 export const REDIS_DETECTIONS_CACHE_PREFIX = process.env.REDIS_DETECTIONS_CACHE_PREFIX || 'detection:'

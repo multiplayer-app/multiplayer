@@ -3,16 +3,10 @@ import {
   EntityType,
 } from '@multiplayer/types'
 import {
-  AMQP_RADAR_DETECTION_APPLY_QUEUE,
   AMQP_EVENT_QUEUE,
   AMQP_RADAR_EVENT_QUEUE,
-  AMQP_DEBUG_SESSION_MOVE_S3_QUEUE,
 } from './config'
-import {
-  AutoApplyDetection,
-  DebugSessionWorker,
-  eventListener,
-} from './worker'
+import { eventListener } from './worker'
 import { InternalCollaborationService } from './services'
 
 export const init = async () => {
@@ -25,15 +19,6 @@ export const init = async () => {
   )
 
   await AMQP.listen(
-    AMQP_RADAR_DETECTION_APPLY_QUEUE,
-    AutoApplyDetection.autoApplyDetectionQueueListener,
-    {
-      durable: false,
-      prefetch: 1,
-    },
-  )
-
-  await AMQP.listen(
     AMQP_RADAR_EVENT_QUEUE,
     async (message: {
       type: string
@@ -43,15 +28,6 @@ export const init = async () => {
     },
     {
       durable: true,
-      prefetch: 3,
-    },
-  )
-
-  await AMQP.listen(
-    AMQP_DEBUG_SESSION_MOVE_S3_QUEUE,
-    DebugSessionWorker.moveDebugSessionDataFromChToS3,
-    {
-      durable: false,
       prefetch: 3,
     },
   )

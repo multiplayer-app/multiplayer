@@ -25,6 +25,13 @@ export interface IDebugSessionDocument extends Omit<IDebugSession, '_id'>, Docum
   toJSON(): IDebugSession
 }
 
+export interface IFinalizableDebugSession {
+  _id: ObjectId
+  shortId: string
+  finalizeAttempts: number
+  finishedS3Transfer?: boolean
+}
+
 export interface IDebugSessionModel extends Model<IDebugSessionDocument> {
   createDebugSession(
     payload: Partial<IDebugSession> & { sessionType: SessionType },
@@ -169,9 +176,15 @@ export interface IDebugSessionModel extends Model<IDebugSessionDocument> {
     },
   ): Promise<IDebugSessionDocument | undefined>
 
-  getStuckNotStoppedDebugSessionsCursor(): any
+  removeS3Files(id: string | ObjectId, fileIds: (string | ObjectId)[]): Promise<void>
 
   getNotTransferredDebugSessionsCursor(): any
+
+  claimDueForFinalization(leaseUntil: Date, now?: Date): Promise<IFinalizableDebugSession | null>
+
+  finishFinalization(id: string | ObjectId, options?: { giveUp?: boolean }): Promise<boolean>
+
+  adoptUnscheduledForFinalization(createdAfter: Date, createdBefore: Date): Promise<number>
 
   addIssueById(
     workspaceId: string | ObjectId,
@@ -322,6 +335,16 @@ const DebugSessionSchema = new Schema({
   finishedS3Transfer: {
     type: Boolean,
   },
+  // When the session is finalized: stopped if it is still running, then its data moved to S3.
+  // Present only while that is pending, so the sparse index below holds just the open sessions.
+  finalizeAt: {
+    type: Date,
+    select: false,
+  },
+  finalizeAttempts: {
+    type: Number,
+    select: false,
+  },
 }, {
   timestamps: true,
 })
@@ -345,8 +368,12 @@ DebugSessionSchema.statics.createDebugSession = async function (
     _payload.endUserHash = hash
   }
 
+  // The payload is also what identifies the session. Not its finalization time, which differs
+  // on every call.
+  const { finalizeAt: _finalizeAt, ...filter } = payload
+
   return this.findOneAndUpdate(
-    payload,
+    filter,
     _payload,
     {
       upsert: true,
@@ -925,6 +952,23 @@ DebugSessionSchema.statics.getUniqueTags = async function (filter: {
   return tags
 }
 
+DebugSessionSchema.statics.removeS3Files = async function (
+  id: string | ObjectId,
+  fileIds: (string | ObjectId)[],
+): Promise<void> {
+  if (!fileIds.length) {
+    return
+  }
+
+  await this.updateOne({
+    _id: id,
+  }, {
+    $pull: {
+      s3Files: { _id: { $in: fileIds.map(fileId => new ObjectId(fileId.toString())) } },
+    },
+  })
+}
+
 DebugSessionSchema.statics.addS3File = function (
   id: string | ObjectId,
   s3File: {
@@ -946,18 +990,67 @@ DebugSessionSchema.statics.addS3File = function (
   })
 }
 
-DebugSessionSchema.statics.getStuckNotStoppedDebugSessionsCursor = function (): any {
-  return this.find({
-    createdAt: { $lte: new Date(Date.now() - 19 * 60 * 1000) }, // 19 min ago
-    $or: [
-      {
-        finishedS3Transfer: { $ne: true },
+// Takes the session whose finalization is due the longest. Taking it moves its deadline to
+// `leaseUntil`: no other replica takes it meanwhile, and an attempt that fails or dies with
+// its process is made again then.
+DebugSessionSchema.statics.claimDueForFinalization = function (
+  leaseUntil: Date,
+  now = new Date(),
+): Promise<IFinalizableDebugSession | null> {
+  return this.findOneAndUpdate(
+    { finalizeAt: { $lte: now } },
+    {
+      $set: { finalizeAt: leaseUntil },
+      $inc: { finalizeAttempts: 1 },
+    },
+    {
+      sort: { finalizeAt: 1 },
+      returnDocument: 'after',
+      projection: { _id: 1, shortId: 1, finalizeAttempts: 1, finishedS3Transfer: 1 },
+    },
+  ).lean()
+}
+
+// Ends the session's finalization once its data is in S3, or regardless of that with `giveUp`,
+// which keeps the attempt count so that the session is not adopted again.
+// False when it stays pending (the transfer did not finish).
+DebugSessionSchema.statics.finishFinalization = async function (
+  id: string | ObjectId,
+  { giveUp = false }: { giveUp?: boolean } = {},
+): Promise<boolean> {
+  const result = await this.updateOne(
+    {
+      _id: id,
+      finalizeAt: { $exists: true },
+      ...giveUp ? {} : { finishedS3Transfer: true },
+    },
+    { $unset: { finalizeAt: '', ...giveUp ? {} : { finalizeAttempts: '' } } },
+  )
+
+  return result.modifiedCount > 0
+}
+
+// Sessions that have data to move but no deadline: created before `finalizeAt` existed, or by
+// a replica still running the previous version during a rollout. Ranges over _id (creation
+// time), which is indexed.
+DebugSessionSchema.statics.adoptUnscheduledForFinalization = async function (
+  createdAfter: Date,
+  createdBefore: Date,
+): Promise<number> {
+  const result = await this.updateMany(
+    {
+      _id: {
+        $gte: ObjectId.createFromTime(Math.floor(createdAfter.getTime() / 1000)),
+        $lte: ObjectId.createFromTime(Math.floor(createdBefore.getTime() / 1000)),
       },
-      {
-        stoppedAt: { $exists: false },
-      },
-    ],
-  }).cursor()
+      finalizeAt: { $exists: false },
+      finalizeAttempts: { $exists: false },
+      finishedS3Transfer: { $ne: true },
+    },
+    { $set: { finalizeAt: new Date() } },
+  )
+
+  return result.modifiedCount
 }
 
 // Used on graceful shutdown to checkpoint every session with data that only exists
@@ -1131,6 +1224,8 @@ DebugSessionSchema.index({
 // saved from a continuous recording, have the field.
 DebugSessionSchema.index({ 'issues.traceId': 1 }, { sparse: true })
 DebugSessionSchema.index({ continuousDebugSession: 1 }, { sparse: true })
+// Only sessions waiting to be finalized have the field
+DebugSessionSchema.index({ finalizeAt: 1 }, { sparse: true })
 
 // DebugSessionSchema.index(
 //   {

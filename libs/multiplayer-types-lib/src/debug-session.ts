@@ -80,6 +80,8 @@ export interface IDebugSession {
     totalCount?: number
   }[]
   finishedS3Transfer?: boolean
+  // Internal: when radar stops the session if needed and moves its data to S3. Never returned by the API.
+  finalizeAt?: Date
   tempApiKey?: string
 
   url?: string

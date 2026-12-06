@@ -5,7 +5,7 @@ import { IFlow } from '@multiplayer/types'
 const { Schema } = mongoose
 
 // One document per flow `id`, plain last-write-wins upsert - unlike detections there's
-// only ever a single writer (FlowWorker.createFlow), so no split-write reconciliation
+// only ever a single writer (FlowService.buildFlowIfQuiet), so no split-write reconciliation
 // is needed here (mirrors ClickHouse/DuckDB's ReplacingMergeTree/ON CONFLICT DO UPDATE
 // upsert semantics for this table).
 export interface IFlowDocument extends Omit<IFlow, 'id'>, Document {

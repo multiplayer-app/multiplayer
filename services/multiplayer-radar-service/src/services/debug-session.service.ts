@@ -1,5 +1,4 @@
 import { ObjectId } from '@multiplayer/mongo'
-import * as AMQP from '@multiplayer/amqp'
 import logger from '@multiplayer/logger'
 import { RandomToken, JwtToken } from '@multiplayer/util'
 import {
@@ -36,7 +35,6 @@ import {
   OtelLogCh,
   IDebugSessionRrwebEvent,
   DebugSessionDataType,
-  MoveDebugSessionDataToS3Message,
   IDebugSession,
   EndUserState,
   DebugSessionCreationReasonType,
@@ -54,9 +52,9 @@ import {
   CLICKHOUSE_DEBUG_SESSION_RRWEB_TABLE_NAME,
   CLICKHOUSE_DEBUG_SESSION_DB,
   S3_DEBUG_SESSIONS_BUCKET,
-  AMQP_DEBUG_SESSION_MOVE_S3_QUEUE,
   INTEGRATION_JWT_SECRET,
   DEBUG_SESSION_MAX_DURATION_SECONDS,
+  DEBUG_SESSION_FINALIZE_GRACE_SECONDS,
   FRONTEND_DOMAIN,
   FRONTEND_PROTOCOL,
   ANALYTICS_DB_ENGINE,
@@ -374,6 +372,8 @@ export const moveDebugSessionDataFromChToS3 = async (
     throw new NotFoundError(`Debug session with id ${debugSessionId} not found`)
   }
 
+  const addedFileIds: ObjectId[] = []
+
   try {
     // ClickHouse performs the S3 export itself from inside its own container, so it
     // needs S3_EXPORT_HOST (reachable from ClickHouse's network context). DuckDB is
@@ -427,6 +427,7 @@ export const moveDebugSessionDataFromChToS3 = async (
         totalCount: totalLogs,
       },
     )
+    addedFileIds.push(s3LogsFileId)
 
     // move spans
     const spansTable = `${CLICKHOUSE_DEBUG_SESSION_DB}.${CLICKHOUSE_DEBUG_SESSION_TRACES_TABLE_NAME}`
@@ -470,6 +471,7 @@ export const moveDebugSessionDataFromChToS3 = async (
         totalCount: totalSpans,
       },
     )
+    addedFileIds.push(s3SpansFileId)
 
     // move rrweb events
     const rrwebEventsTable = `${CLICKHOUSE_DEBUG_SESSION_DB}.${CLICKHOUSE_DEBUG_SESSION_RRWEB_TABLE_NAME}`
@@ -512,6 +514,7 @@ export const moveDebugSessionDataFromChToS3 = async (
         totalCount: totalRrwebEvents,
       },
     )
+    addedFileIds.push(s3RrwebEvensFileId)
 
     // Only mark the transfer finished once the session has actually stopped - this
     // function also runs as a mid-flight checkpoint (see checkpointActiveDebugSessions)
@@ -536,9 +539,13 @@ export const moveDebugSessionDataFromChToS3 = async (
       'Finished moving debug session data to S3',
     )
   } catch (error) {
+    // The next attempt moves everything again: what this one stored would be listed twice
+    await DebugSessionModel.removeS3Files(debugSessionId, addedFileIds)
+      .catch(err => logger.error({ err }, 'Failed to remove S3 files of a failed move'))
+
     logger.error(
-      error,
       {
+        err: error,
         debugSessionId: debugSession._id.toString(),
         debugSessionShortId: debugSession.shortId,
       },
@@ -546,6 +553,10 @@ export const moveDebugSessionDataFromChToS3 = async (
     )
   }
 }
+
+// When a session's data is due to move to S3 (and the session to stop, if it still runs).
+// DebugSessionWorker.finalizeDueDebugSessions acts on it.
+export const getFinalizeAt = (afterSeconds: number): Date => new Date(Date.now() + afterSeconds * 1000)
 
 export const stopDebugSessionById = async (
   debugSessionId: string | ObjectId,
@@ -594,8 +605,15 @@ export const stopDebugSessionById = async (
         sessionAttributes: payload.sessionAttributes || {},
         stoppedAt: payload.stoppedAt,
         durationInSeconds,
+        // Stopped by its user: the data moves to S3 once late spans and logs had time to arrive,
+        // not at the session's maximum duration. The caller moves it itself with copyDataToS3.
+        ...copyDataToS3 ? {} : { finalizeAt: getFinalizeAt(DEBUG_SESSION_FINALIZE_GRACE_SECONDS) },
       },
     ) as IDebugSessionDocument
+
+    // The cached copy still says "running": the move to S3 that follows would read it, and
+    // leave the transfer unfinished
+    await DebugSessionCache.unset(debugSessionId.toString())
   }
 
 
@@ -807,22 +825,6 @@ export const stopDebugSessionById = async (
     },
   )
 
-  if (copyDataToS3) {
-    await AMQP.publish(
-      AMQP_DEBUG_SESSION_MOVE_S3_QUEUE,
-      {
-        variables: {
-          debugSessionId: debugSession._id.toString(),
-        } as MoveDebugSessionDataToS3Message,
-      },
-    )
-
-    logger.info({
-      debugSessionShortId: debugSession.shortId,
-      debugSessionId,
-    }, '[DEBUG-SESSION] Added task for moving data to s3')
-  }
-
   return debugSession
 }
 
@@ -1000,6 +1002,7 @@ export const createDebugSessionForIssue = async (
     creationReason: DebugSessionCreationReasonType.ISSUE,
     startedAt: new Date(),
     stoppedAt: new Date(),
+    finalizeAt: getFinalizeAt(DEBUG_SESSION_FINALIZE_GRACE_SECONDS),
     endUserHash: endUser?.hash,
     userAttributes: endUser?.attributes,
     issues: [{
@@ -1121,6 +1124,7 @@ export const createManualDebugSession = async (
   const debugSession = await DebugSessionModel.createDebugSession({
     sessionType: SessionType.MANUAL,
     creationReason: DebugSessionCreationReasonType.MANUAL,
+    finalizeAt: getFinalizeAt(DEBUG_SESSION_MAX_DURATION_SECONDS),
     shortId,
     workspace: workspaceId.toString(),
     project: projectId.toString(),
