@@ -986,14 +986,9 @@ export const createDebugSessionForIssue = async (
     }
   }
 
-  const sessionType = OtlpLib.getSessionTypeFromTraceId(span.TraceId)
-
-  if (!sessionType) {
-    logger.error({
-      traceId: span.TraceId,
-    }, '[DEBUG-SESSION] Failed to determine session type from trace id')
-    throw new InvalidArgumentError('Invalid session type')
-  }
+  // A plain trace id (an API client, a consumer, a job: no recording) gets a session of its own,
+  // whose spans are stored by session id like a manual recording's
+  const sessionType = OtlpLib.getSessionTypeFromTraceId(span.TraceId) || SessionType.MANUAL
 
   const debugSession = await DebugSessionModel.createDebugSession({
     workspace: workspaceId,

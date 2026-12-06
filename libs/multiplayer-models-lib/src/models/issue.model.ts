@@ -9,6 +9,7 @@ import {
   IssueCategoryEnum,
   IssueGroupBy,
 } from '@multiplayer/types'
+import { ISSUE_ROOT_CAUSE_MAX_AGE_MS } from '@multiplayer/util-shared'
 import { ISortOptions } from '../types'
 import { SKIP, LIMIT } from '../config'
 
@@ -30,7 +31,12 @@ export interface IIssueDocument extends Omit<IIssue, '_id' | 'workspace' | 'proj
 
 export interface IIssueModel extends Model<IIssueDocument> {
   createIssue(
-    payload: Partial<IIssue>
+    payload: Partial<IIssue>,
+    options?: {
+      // The key this environment's and release's document may still have under an older
+      // fingerprint version: the upsert gives it the current key in the same atomic write
+      legacyHash?: string
+    },
   ): Promise<IIssueDocument>
 
   findIssueById(
@@ -71,6 +77,9 @@ export interface IIssueModel extends Model<IIssueDocument> {
       titleHash?: string | string[],
       componentHash?: string | string[],
       customHash?: string | string[],
+
+      // Leave out issues that are how another issue surfaced (see IIssue.rootCause)
+      excludeSymptoms?: boolean,
     },
     cursor?: ICursor,
     sort?: ISortOptions,
@@ -143,6 +152,14 @@ export interface IIssueModel extends Model<IIssueDocument> {
     payload: Partial<Pick<IIssue, 'resolved' | 'archived' | 'severity' | 'fixabilityScore' | 'solution'>>,
   ): Promise<IIssueDocument[]>
 
+  // The issues bulkUpdateIssues would change with the same filter
+  // The state of the issues a bulk change matches: what its transitions are computed from
+  findIssuesByBulkFilter(
+    workspaceId: string | ObjectId,
+    projectId: string | ObjectId,
+    filter: IssueBulkFilter,
+  ): Promise<Pick<IIssue, '_id' | 'hash' | 'componentHash' | 'resolved' | 'archived' | 'severity' | 'autoSeverity'>[]>
+
   bulkDeleteIssues(
     workspaceId: string | ObjectId,
     projectId: string | ObjectId,
@@ -210,6 +227,33 @@ export const IssueSchema = new Schema({
     type: String,
     index: true,
   },
+  fingerprintVersion: {
+    type: Number,
+  },
+  autoSeverity: {
+    type: Boolean,
+  },
+  rootCause: {
+    componentHash: {
+      type: String,
+      index: true,
+    },
+    titleHash: {
+      type: String,
+    },
+    title: {
+      type: String,
+    },
+    type: {
+      type: String,
+    },
+    serviceName: {
+      type: String,
+    },
+    linkedAt: {
+      type: Date,
+    },
+  },
   title: {
     type: String,
     required: true,
@@ -273,6 +317,9 @@ export const IssueSchema = new Schema({
     },
     httpMethod: {
       type: String,
+    },
+    httpStatusCode: {
+      type: Number,
     },
 
     value: {
@@ -349,12 +396,18 @@ export const IssueSchema = new Schema({
 
 IssueSchema.statics.createIssue = async function (
   payload: Partial<IIssue>,
+  options: { legacyHash?: string } = {},
 ) {
   const lastSeen = new Date()
+  const { legacyHash } = options
 
+  // Matching either key renames a document still under the legacy one in this very write: two
+  // replicas adopting it at once both update it, and neither inserts a twin
   return this.findOneAndUpdate(
     {
-      hash: payload.hash,
+      hash: legacyHash && legacyHash !== payload.hash
+        ? { $in: [payload.hash, legacyHash] }
+        : payload.hash,
     },
     {
       $set: {
@@ -366,6 +419,8 @@ IssueSchema.statics.createIssue = async function (
       upsert: true,
       returnDocument: 'after',
       runValidators: true,
+      // Both may exist (twins from before this write was atomic): the current one wins
+      sort: { fingerprintVersion: -1 },
     },
   )
 }
@@ -402,6 +457,16 @@ IssueSchema.statics.findIssueByHash = function (
   return this.findOne(conditions)
 }
 
+// Documents that are not a symptom of another issue: no root cause, or a link that expired
+// (see isActiveRootCause in @multiplayer/util-shared)
+const getNotSymptomConditions = (now: number = Date.now()) => ({
+  $or: [
+    { 'rootCause.componentHash': { $exists: false } },
+    { 'rootCause.linkedAt': { $exists: false } },
+    { 'rootCause.linkedAt': { $lt: new Date(now - ISSUE_ROOT_CAUSE_MAX_AGE_MS) } },
+  ],
+})
+
 IssueSchema.statics.findIssues = async function (
   filter: {
     workspace: string | ObjectId,
@@ -426,6 +491,8 @@ IssueSchema.statics.findIssues = async function (
     titleHash?: string | string[],
     componentHash?: string | string[],
     customHash?: string | string[],
+
+    excludeSymptoms?: boolean,
   },
   cursor: ICursor = {},
   sort?: ISortOptions,
@@ -453,6 +520,8 @@ IssueSchema.statics.findIssues = async function (
     titleHash,
     componentHash,
     customHash,
+    excludeSymptoms,
+    severity,
     ..._filter
   } = filter
 
@@ -460,6 +529,21 @@ IssueSchema.statics.findIssues = async function (
     workspace: new ObjectId(workspace),
     project: new ObjectId(project),
     ..._filter,
+  }
+
+  // A group's state is its documents' state together (one per environment and release): it is
+  // resolved or archived only when all of them are, and as severe as the most severe. Filtering
+  // documents before grouping would show a group as resolved when only one of its documents is.
+  const groupMatchConditions: any = {}
+  const stateConditions = groupBy ? groupMatchConditions : matchConditions
+
+  if (severity !== undefined && severity !== null) {
+    stateConditions.severity = severity
+  }
+
+  if (excludeSymptoms) {
+    // A symptom whose link expired (isActiveRootCause) is listed again
+    matchConditions.$and = [...matchConditions.$and || [], getNotSymptomConditions()]
   }
 
   if (hash) {
@@ -503,13 +587,13 @@ IssueSchema.statics.findIssues = async function (
   }
 
   if ('archived' in filter) {
-    matchConditions.archived = filter.archived
+    stateConditions.archived = filter.archived
       ? filter.archived
       : { $ne: true }
   }
 
   if ('resolved' in filter) {
-    matchConditions.resolved = filter.resolved
+    stateConditions.resolved = filter.resolved
       ? filter.resolved
       : { $ne: true }
   }
@@ -581,6 +665,21 @@ IssueSchema.statics.findIssues = async function (
     }
   }
 
+  // A group's metadata is its representative document's (_id after grouping)
+  const withRepresentativeMetadata: PipelineStage.FacetPipelineStage[] = [
+    {
+      $lookup: {
+        from: this.collection.collectionName,
+        localField: '_id',
+        foreignField: '_id',
+        as: '_representative',
+      },
+    },
+    { $set: { metadata: { $first: '$_representative.metadata' } } },
+    { $unset: '_representative' },
+  ]
+  const sortsByMetadata = Object.keys(_sort).some(key => key === 'metadata' || key.startsWith('metadata.'))
+
   const pipeline = [
     {
       $match: matchConditions,
@@ -589,34 +688,39 @@ IssueSchema.statics.findIssues = async function (
 
     ...(groupBy
       ? [{
+        // The most recent document represents the group (title, metadata, links). Its metadata
+        // (stack traces: the bulk of a document) is fetched for the page's groups only, so this
+        // sort and the grouping carry small documents.
+        $sort: { lastSeen: -1 as const, _id: -1 as const },
+      }, {
         $group: {
           _id: `$${groupBy}`,
-          id: { $last: '$_id' },
-          workspace: { $last: '$workspace' },
-          project: { $last: '$project' },
+          id: { $first: '$_id' },
+          workspace: { $first: '$workspace' },
+          project: { $first: '$project' },
 
-          hash: { $last: '$hash' },
-          titleHash: { $last: '$titleHash' },
-          componentHash: { $last: '$componentHash' },
+          hash: { $first: '$hash' },
+          titleHash: { $first: '$titleHash' },
+          componentHash: { $first: '$componentHash' },
 
-          title: { $last: '$title' },
-          resolved: { $last: '$resolved' },
-          archived: { $last: '$archived' },
-          severity: { $last: '$severity' },
-          metadata: { $last: '$metadata' },
-          category: { $last: '$category' },
-          fixabilityScore: { $last: '$fixabilityScore' },
+          title: { $first: '$title' },
+          resolved: { $min: '$resolved' },
+          archived: { $min: '$archived' },
+          severity: { $max: '$severity' },
+          category: { $first: '$category' },
+          fixabilityScore: { $max: '$fixabilityScore' },
+          rootCause: { $first: '$rootCause' },
 
           serviceName: { $first: '$service.serviceName' },
           serviceNameSlug: { $first: '$service.serviceNameSlug' },
+          serviceNames: { $addToSet: '$service.serviceName' },
           releases: { $addToSet: '$service.release' },
           environments: { $addToSet: '$service.environment' },
           environmentsSlug: { $addToSet: '$service.environmentSlug' },
 
-
-          lastSeen: { $last: '$lastSeen' },
-          createdAt: { $last: '$createdAt' },
-          updatedAt: { $last: '$updatedAt' },
+          lastSeen: { $max: '$lastSeen' },
+          createdAt: { $min: '$createdAt' },
+          updatedAt: { $max: '$updatedAt' },
         },
       }, {
         $project: {
@@ -630,13 +734,14 @@ IssueSchema.statics.findIssues = async function (
           resolved: 1,
           archived: 1,
           severity: 1,
-          metadata: 1,
           category: 1,
           fixabilityScore: 1,
+          rootCause: 1,
 
           service: {
             serviceName: '$serviceName',
             serviceNameSlug: '$serviceNameSlug',
+            serviceNames: '$serviceNames',
             releases: '$releases',
             environments: '$environments',
             environmentsSlug: '$environmentsSlug',
@@ -646,7 +751,10 @@ IssueSchema.statics.findIssues = async function (
           createdAt: 1,
           updatedAt: 1,
         },
-      }]
+      },
+      ...Object.keys(groupMatchConditions).length
+        ? [{ $match: groupMatchConditions }]
+        : []]
       : []
     ),
 
@@ -654,6 +762,7 @@ IssueSchema.statics.findIssues = async function (
       $facet: {
         count: [{ $count: 'count' }],
         items: [
+          ...groupBy && sortsByMetadata ? withRepresentativeMetadata : [],
           { $sort: _sort },
           ...(
             typeof cursor?.skip === 'number'
@@ -664,6 +773,7 @@ IssueSchema.statics.findIssues = async function (
               { $limit: cursor.limit },
             ]
             : [],
+          ...groupBy && !sortsByMetadata ? withRepresentativeMetadata : [],
           ...$project ? [{ $project }] : [],
         ],
       },
@@ -673,7 +783,7 @@ IssueSchema.statics.findIssues = async function (
   const [{
     items,
     count: [{ count } = { count: 0 }],
-  }] = await this.aggregate(pipeline)
+  }] = await this.aggregate(pipeline).allowDiskUse(true)
 
   return {
     data: items,
@@ -911,23 +1021,24 @@ IssueSchema.statics.deleteIssuesByProject = function (
   })
 }
 
-IssueSchema.statics.bulkUpdateIssues = async function (
+export interface IssueBulkFilter {
+  ids?: string[] | ObjectId[],
+  hash?: string[],
+  titleHash?: string[],
+  componentHash?: string[],
+  customHash?: string[],
+
+  resolved?: boolean,
+  archived?: boolean,
+  severity?: IssueSeverityLevel,
+  solutionAgent?: string | ObjectId,
+}
+
+const getBulkMatchConditions = (
   workspaceId: string | ObjectId,
   projectId: string | ObjectId,
-  filter: {
-    ids?: string[] | ObjectId[],
-    hash?: string[],
-    titleHash?: string[],
-    componentHash?: string[],
-    customHash?: string[],
-
-    resolved?: boolean,
-    archived?: boolean,
-    severity?: IssueSeverityLevel,
-    solutionAgent: string | ObjectId,
-  },
-  payload: Partial<Pick<IIssue, 'resolved' | 'archived' | 'severity' | 'fixabilityScore' | 'solution'>>,
-): Promise<IIssueDocument[]> {
+  filter: IssueBulkFilter,
+) => {
   const {
     ids,
     hash,
@@ -982,6 +1093,28 @@ IssueSchema.statics.bulkUpdateIssues = async function (
       : {},
     ..._filter,
   }
+
+  return matchConditions
+}
+
+IssueSchema.statics.findIssuesByBulkFilter = function (
+  workspaceId: string | ObjectId,
+  projectId: string | ObjectId,
+  filter: IssueBulkFilter,
+) {
+  return this.find(
+    getBulkMatchConditions(workspaceId, projectId, filter),
+    { hash: 1, componentHash: 1, resolved: 1, archived: 1, severity: 1, autoSeverity: 1 },
+  ).lean()
+}
+
+IssueSchema.statics.bulkUpdateIssues = async function (
+  workspaceId: string | ObjectId,
+  projectId: string | ObjectId,
+  filter: IssueBulkFilter,
+  payload: Partial<Pick<IIssue, 'resolved' | 'archived' | 'severity' | 'fixabilityScore' | 'solution'>>,
+): Promise<IIssueDocument[]> {
+  const matchConditions = getBulkMatchConditions(workspaceId, projectId, filter)
 
   const _payload = MongoPayload.flattenObject(payload)
   const { set, unset } = MongoPayload.groupBySetUnset(_payload)
@@ -1179,6 +1312,8 @@ IssueSchema.statics.findIssueWithoutSolution = async function (
         archived: { $ne: true },
         workspace: new ObjectId(filter.workspace),
         project: new ObjectId(filter.project),
+        // The fix belongs where an error is raised, not where it surfaced
+        $and: [getNotSymptomConditions()],
         ...(
           filter.integration?.length
             ? {
@@ -1240,6 +1375,14 @@ IssueSchema.statics.findIssueWithoutSolution = async function (
 IssueSchema.index({
   workspace: 1,
   project: 1,
+})
+
+// Grouped listings walk a project's documents most recent first
+IssueSchema.index({
+  workspace: 1,
+  project: 1,
+  lastSeen: -1,
+  _id: -1,
 })
 
 IssueSchema.index(

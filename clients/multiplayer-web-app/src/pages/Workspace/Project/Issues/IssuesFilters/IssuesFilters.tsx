@@ -1,4 +1,11 @@
-import { Box, Flex, IconButton, SimpleGrid } from "@chakra-ui/react";
+import {
+  Box,
+  Checkbox,
+  Flex,
+  IconButton,
+  SimpleGrid,
+  Tooltip,
+} from "@chakra-ui/react";
 import { PropsWithChildren, useEffect, useMemo, useState } from "react";
 import DebounceSearch from "shared/components/DebounceSearch";
 import MultiSelectFilter from "shared/components/MultiSelectFilter";
@@ -119,6 +126,14 @@ const IssuesFilters = ({
     }));
   };
 
+  const onIncludeSymptomsChange = (includeSymptoms: boolean) => {
+    setFilters((prev: any) => ({
+      ...prev,
+      skip: 0,
+      includeSymptoms: includeSymptoms || undefined,
+    }));
+  };
+
   const showFilters = isDesktop || isMobileFiltersOpen;
 
   return (
@@ -182,6 +197,20 @@ const IssuesFilters = ({
             onChange={onDateRangeChange}
             placeholder="Time range"
           />
+          <Tooltip
+            hasArrow
+            label="Errors that only surfaced another error of the same trace - a caller wrapping a failed request, a handler rethrowing - are listed under the issue that caused them."
+          >
+            <Flex alignItems="center" alignSelf="center" px="1">
+              <Checkbox
+                size="sm"
+                isChecked={Boolean(filters.includeSymptoms)}
+                onChange={(e) => onIncludeSymptomsChange(e.target.checked)}
+              >
+                Show symptoms
+              </Checkbox>
+            </Flex>
+          </Tooltip>
         </Box>
       )}
       <Flex

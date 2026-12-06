@@ -2,6 +2,15 @@ import { IssueSeverityLevel } from './enums/issue-severity-level.enum'
 import { MetricName } from './enums/metric-name.enum'
 import { IssueCategoryEnum } from './enums/issue-category.enum'
 
+export interface IIssueRootCause {
+  componentHash: string
+  titleHash: string
+  title: string
+  type?: string
+  serviceName: string
+  linkedAt?: Date
+}
+
 export interface IIssue {
   _id?: string
 
@@ -25,6 +34,22 @@ export interface IIssue {
    * @description customHash - user can manully put issue hash by setting attribute into span
    */
   customHash?: string
+  /**
+   * @description version of the algorithm that computed the hashes and title. Issues stored by an
+   * older version are re-keyed, with their state, when they occur again.
+   */
+  fingerprintVersion?: number
+  /**
+   * @description severity was guessed when the issue was created (HTTP status, span kind), not
+   * triaged by a user. A user's first severity change is the issue's first triage.
+   */
+  autoSeverity?: boolean
+
+  /**
+   * @description set when this issue is how another issue surfaced: the same error propagated up
+   * the call chain (a caller's wrapper of a downstream error), seen in the same trace.
+   */
+  rootCause?: IIssueRootCause
 
   // TODO: when grouping return max 5 unique items (services, environments, releases, etc)
 
@@ -48,6 +73,7 @@ export interface IIssue {
     httpUrl?: string
     httpRoute?: string
     httpMethod?: string
+    httpStatusCode?: number
 
     // TODO: add metadata for grpc/rpc/db
 
@@ -60,6 +86,8 @@ export interface IIssue {
   service: {
     serviceName: string
     serviceNameSlug: string
+    // when grouping by title: every service the issue occurs in
+    serviceNames?: string[]
 
     release?: string
     environment?: string

@@ -80,6 +80,7 @@ export const listGroupedIssuesSchema = Joi.object({
     titleHash: Joi.alternatives().try(Joi.string(), Joi.array().items(Joi.string()).min(0)),
 
     groupBy: Joi.string().valid(...Object.values(IssueGroupBy)),
+    includeSymptoms: Joi.boolean(),
   }).required(),
 })
 

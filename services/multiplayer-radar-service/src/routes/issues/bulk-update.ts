@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from 'express'
-import { IssueModel, IssueEndUserModel } from '@multiplayer/models'
+import { IssueUpdateService } from '../../services'
 
 export default async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -10,14 +10,8 @@ export default async (req: Request, res: Response, next: NextFunction) => {
       payload,
     } = req.body
 
-    const issues = await IssueModel.bulkUpdateIssues(
-      workspaceId,
-      projectId,
-      filter,
-      payload,
-    )
-
-    await IssueEndUserModel.bulkUpdateIssuesEndUsersByIssue(
+    // The same transitions as a single update: alerts and the regression throttle reset
+    const issues = await IssueUpdateService.bulkUpdateIssues(
       workspaceId,
       projectId,
       filter,

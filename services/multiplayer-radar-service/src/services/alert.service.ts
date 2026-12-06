@@ -51,6 +51,10 @@ interface IAlertPayload {
     codeChanges?: { additions?: number, deletions?: number },
   },
   conditionType?: AlertRuleConditionType
+  // The occurrence is the first of an issue in any environment and release (IssueService.createIssue)
+  isNewIssue?: boolean
+  // The issue's first occurrence in the environment of this one
+  isNewInEnvironment?: boolean
 }
 
 // Conditions fired by an explicit issue state change rather than by an issue occurrence.
@@ -201,10 +205,12 @@ export const checkAlertRules = async (
 
     return alertRule.conditions[conditionFilter]((condition) => {
       if (
+        // Not "a new document was inserted": an issue has one per environment and release, so a
+        // known issue would be announced again after every deploy. A rule scoped to an
+        // environment announces issues new to that environment.
         condition.type === AlertRuleConditionType.NEW_ISSUE_CREATED
-        && payload?.issue?.createdAt
-        && payload?.issue?.updatedAt
-        && new Date(payload?.issue?.createdAt).getTime() === new Date(payload.issue.updatedAt).getTime()
+        && !isTransitionEvent
+        && (alertRule.scope?.environmentName ? payload.isNewInEnvironment : payload.isNewIssue) === true
       ) {
         return true
       } else if (

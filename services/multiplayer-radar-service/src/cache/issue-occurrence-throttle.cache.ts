@@ -60,3 +60,16 @@ export const del = async (
   throttledCache.del(key)
   await redis.del(key)
 }
+
+export const delMany = async (
+  workspaceId: string,
+  projectId: string,
+  hashes: string[],
+): Promise<void> => {
+  const keys = hashes.map(hash => getKey(workspaceId, projectId, hash))
+  keys.forEach(key => throttledCache.del(key))
+
+  for (let i = 0; i < keys.length; i += 500) {
+    await redis.del(keys.slice(i, i + 500))
+  }
+}

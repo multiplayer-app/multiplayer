@@ -636,6 +636,8 @@ export interface IGetIssuesReqParamsBase {
   "metrics.from"?: string;
   "metrics.to"?: string;
   "metrics.granularity"?: MetricsGranularity;
+  // Also list errors that only surfaced another one (IIssue.rootCause)
+  includeSymptoms?: boolean;
 }
 
 export interface IGetIssuesReqParams
@@ -656,6 +658,7 @@ export interface IIssuesFilters extends IReqParamsBase {
   };
   "service.serviceNameSlug"?: string;
   "service.environmentSlug"?: string;
+  includeSymptoms?: boolean;
 }
 
 export interface IssueRateSeries {

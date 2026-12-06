@@ -78,6 +78,13 @@ const FAILED_CHAT_STATUSES = new Set([
   AgentChatStatus.Timedout,
 ])
 
+// The issue an agent's chat is about. The chat's metadata follows the issue when it is re-keyed
+// (new fingerprint version) while the agent works; the agent still reports the key it was given.
+const getIssueComponentHash = (
+  agentChat: { metadata?: { issue?: { componentHash?: string } } } | null | undefined,
+  reportedComponentHash: string,
+): string => agentChat?.metadata?.issue?.componentHash || reportedComponentHash
+
 const AGENT_NAMESPACE_REGEX =
   /^\/workspaces\/([a-fA-F0-9]{24})\/projects\/([a-fA-F0-9]{24})\/agents$/
 
@@ -764,7 +771,7 @@ export class AgentNamespaceHandler {
 
     try {
       const {
-        issue: { componentHash },
+        issue: { componentHash: reportedComponentHash },
         git: {
           branchName,
           branchUrl,
@@ -788,6 +795,7 @@ export class AgentNamespaceHandler {
       let agentChat = (await AgentChatModel.findAgentChatById(
         data.chatId,
       )) as IAgentChatDocument
+      const componentHash = getIssueComponentHash(agentChat, reportedComponentHash)
       let prAlreadyExisted = false
       if (agentChat.git?.prUrl) {
         prAlreadyExisted = true
@@ -930,10 +938,15 @@ export class AgentNamespaceHandler {
         }),
       )
 
+      const componentHash = getIssueComponentHash(
+        await AgentChatModel.findAgentChatById(data.chatId),
+        data.issue.componentHash,
+      )
+
       await IssueModel.bulkUpdateIssues(
         socket.data.workspaceId,
         socket.data.projectId,
-        { componentHash: [data.issue.componentHash] },
+        { componentHash: [componentHash] },
         {
           solution: {
             fixWithAgentFailed: true,
@@ -984,7 +997,7 @@ export class AgentNamespaceHandler {
       logger.warn(
         {
           agentId: socket.data.agentId,
-          issueComponentHash: data.issue.componentHash,
+          issueComponentHash: componentHash,
         },
         '[WEBSOCKET] Debugging agent fix failed',
       )
