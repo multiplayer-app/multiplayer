@@ -24,6 +24,10 @@ import IssueDetails from "./IssueDetails";
 import IssueEndUsers from "./IssueEndUsers";
 import IssueHeader from "./IssueHeader";
 import IssueMetrics from "./IssueMetrics";
+import {
+  IssueMetricsProvider,
+  useIssueMetrics,
+} from "./IssueMetrics/useIssueMetrics";
 import IssueSessions from "./IssueSessions";
 import { WidthFeatureCheck } from "shared/components/CheckFeature";
 
@@ -115,6 +119,10 @@ const IssuePreview = (_props: IssuePreviewProps) => {
 
   const [issues, setIssues] = useState<IIssue[]>([]);
   const [loading, setLoading] = useState(false);
+  // Asked for together with the issues below, not after them: the metrics are those of the
+  // whole group, so they need nothing from that answer. They also stay as they are when
+  // another component of the group is selected.
+  const metrics = useIssueMetrics(workspaceId, projectId, titleHash);
 
   useEffect(() => {
     if (!workspaceId || !projectId || !titleHash) {
@@ -195,14 +203,16 @@ const IssuePreview = (_props: IssuePreviewProps) => {
       ) : null}
       <Flex flex="1" minH="0" minW="0" direction="column">
         {selectedIssue ? (
-          <IssueProvider
-            key={identity}
-            identity={identity}
-            identityKey={identityKey}
-            initialIssue={selectedIssue}
-          >
-            <IssuePageBody />
-          </IssueProvider>
+          <IssueMetricsProvider value={metrics}>
+            <IssueProvider
+              key={identity}
+              identity={identity}
+              identityKey={identityKey}
+              initialIssue={selectedIssue}
+            >
+              <IssuePageBody />
+            </IssueProvider>
+          </IssueMetricsProvider>
         ) : loading ? (
           <PageLoading />
         ) : (

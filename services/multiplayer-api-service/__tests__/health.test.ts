@@ -12,3 +12,16 @@ describe('GET /healthz', () => {
       .expect(200)
   })
 })
+
+describe('CORS preflight', () => {
+  test('may be reused by the browser, so a repeated request costs one round trip', async () => {
+    const res = await request(app)
+      .options(`${API_PREFIX}/healthz`)
+      .set('Origin', 'https://app.example.com')
+      .set('Access-Control-Request-Method', 'GET')
+      .set('Access-Control-Request-Headers', 'traceparent')
+      .expect(200)
+
+    expect(res.headers['access-control-max-age']).toBe('7200')
+  })
+})

@@ -9,6 +9,8 @@ interface CorsOptions {
   credentials?: boolean | undefined
 }
 
+const CORS_PREFLIGHT_MAX_AGE_SECONDS = 2 * 60 * 60
+
 export const corsMiddlewareOptions = (options?: CorsOptions) => {
   const { corsDomain, allowedHeaders, exposedHeaders } = options || {}
   const _allowedHeaders = [
@@ -38,6 +40,10 @@ export const corsMiddlewareOptions = (options?: CorsOptions) => {
     origin,
     optionsSuccessStatus: 200, // some legacy browsers (IE11, various SmartTVs) choke on 204
     credentials: _credentials,
+    // How long a browser may reuse a preflight answer for the same URL, in seconds. Without it
+    // Chrome asks again after 5 seconds, so nearly every request costs two round trips. Chrome
+    // caps it at 2 hours.
+    maxAge: CORS_PREFLIGHT_MAX_AGE_SECONDS,
     ..._allowedHeaders?.length
       ? { allowedHeaders: _allowedHeaders }
       : {},
