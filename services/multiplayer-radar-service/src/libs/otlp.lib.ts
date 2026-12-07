@@ -887,7 +887,10 @@ export const getIssueTitle = (issue: Partial<IIssue>): string => {
   return title
 }
 
-/** The span's error message and URLs as recorded, before normalization (never stored) */
+/**
+ * The span's error message and URLs as recorded, before normalization. Only the message is
+ * stored, as the name of the occurrence's session (see getIssueSessionName)
+ */
 export const getRawIssueValues = (span: OtelSpanCh): IssueRawValues => {
   const errorEvent = getExceptionEventAttributes(span)
   const message = getErrorMessageAttribute(span?.SpanAttributes)
@@ -902,6 +905,21 @@ export const getRawIssueValues = (span: OtelSpanCh): IssueRawValues => {
       span.SpanAttributes?.[SEMATTRS_HTTP_ROUTE],
     ].filter(Boolean).map(String),
   }
+}
+
+/**
+ * The name of the session recorded for one occurrence. The issue's title is masked so that
+ * occurrences group together; a session is a single occurrence, so its name keeps the message
+ * as recorded. Without a message the title comes from the stack or the request and stays masked.
+ */
+export const getIssueSessionName = (
+  issue: Pick<IIssue, 'title' | 'metadata'>,
+  span: OtelSpanCh,
+): string => {
+  const { message } = getRawIssueValues(span)
+  const type = issue.metadata?.type
+
+  return `${type ? `${type}: ` : ''}${message?.trim() ? message : issue.title}`
 }
 
 export const getIssueFromSpan = (

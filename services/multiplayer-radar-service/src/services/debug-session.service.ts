@@ -995,7 +995,7 @@ export const createDebugSessionForIssue = async (
   const debugSession = await DebugSessionModel.createDebugSession({
     workspace: workspaceId,
     project: projectId,
-    name: `${issue?.metadata?.type ? `${issue?.metadata.type}: ` : ''}${issue.title}`,
+    name: OtlpLib.getIssueSessionName(issue, span),
     clientId,
     shortId: debugSessionShortId,
     sessionType: sessionType,

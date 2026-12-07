@@ -1,5 +1,7 @@
-import { IIssue, IssueCategoryEnum } from '@multiplayer/types'
+import { IIssue, IssueCategoryEnum, type OtelSpanCh } from '@multiplayer/types'
 import {
+  getIssueFromSpan,
+  getIssueSessionName,
   getIssueTitle,
   normalizeString,
 } from '../src/libs/otlp.lib'
@@ -374,5 +376,70 @@ describe('Get issue title', () => {
 
     const normalized = normalizeString(title)
     expect(normalized).toBe('"body.filters[{id}].value" must contain less than or equal to {numId} items')
+  })
+})
+
+describe('Get issue session name', () => {
+  const errorSpan = (overrides: Partial<OtelSpanCh> = {}): OtelSpanCh => ({
+    TraceId: 'c1b2c3d4e5f60718293a4b5c6d7e8f90',
+    SpanId: '0000000000000001',
+    ServiceName: 'ramp-web-api',
+    SpanKind: 2,
+    StatusCode: 'ERROR',
+    StatusMessage: '',
+    SpanAttributes: {},
+    ResourceAttributes: {},
+    Events: [],
+    ...overrides,
+  } as any)
+
+  const duplicateKey = (values: string) => errorSpan({
+    SpanAttributes: {
+      'exception.type': '11000',
+      'exception.message': `E11000 duplicate key error collection: irc.filings index: trackingNumber_1 dup key: ${values}`,
+    },
+  })
+
+  it('should keep the recorded values while the issue title stays masked', () => {
+    const first = duplicateKey('{ trackingNumber: "ABCD-133907512" }')
+    const second = duplicateKey('{ trackingNumber: "WXYZ-133907999" }')
+    const firstIssue = getIssueFromSpan(first) as IIssue
+    const secondIssue = getIssueFromSpan(second) as IIssue
+
+    expect(firstIssue.title).toContain('dup key: {values}')
+    expect(secondIssue.title).toBe(firstIssue.title)
+    expect(secondIssue.titleHash).toBe(firstIssue.titleHash)
+
+    expect(getIssueSessionName(firstIssue, first))
+      .toBe('E11000 duplicate key error collection: irc.filings index: trackingNumber_1 dup key: { trackingNumber: "ABCD-133907512" }')
+    expect(getIssueSessionName(secondIssue, second))
+      .toBe('E11000 duplicate key error collection: irc.filings index: trackingNumber_1 dup key: { trackingNumber: "WXYZ-133907999" }')
+  })
+
+  it('should prefix the exception type of the issue', () => {
+    const span = errorSpan({
+      'Events.Name': ['exception'],
+      'Events.Attributes': [{
+        'exception.type': 'MongoServerError',
+        'exception.message': 'E11000 duplicate key error dup key: { _id: 42 }',
+      }],
+    } as any)
+    const issue = getIssueFromSpan(span) as IIssue
+
+    expect(issue.metadata.type).toBe('MongoServerError')
+    expect(getIssueSessionName(issue, span))
+      .toBe('MongoServerError: E11000 duplicate key error dup key: { _id: 42 }')
+  })
+
+  it('should fall back to the masked title when the span has no message', () => {
+    const span = errorSpan({
+      SpanKind: 3,
+      SpanAttributes: { 'http.method': 'GET', 'http.target': '/v1/orders/65109c67d4abb818be2e497d' },
+    })
+    const issue = getIssueFromSpan(span) as IIssue
+
+    expect(issue.title).not.toContain('65109c67d4abb818be2e497d')
+    expect(getIssueSessionName(issue, span)).toBe(issue.title)
+    expect(getIssueSessionName(issue, errorSpan({ StatusMessage: '   ' }))).toBe(issue.title)
   })
 })
