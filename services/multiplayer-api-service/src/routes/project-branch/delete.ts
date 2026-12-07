@@ -12,7 +12,7 @@ import {
   VariableSchemaModel,
   VariablesValueModel,
 } from '@multiplayer/models'
-import { AMQPLib } from '../../lib'
+import { EventLib } from '../../lib'
 
 export default async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -34,7 +34,7 @@ export default async (req: Request, res: Response, next: NextFunction) => {
       VariablesValueModel.deleteVariableValuesByProjectBranch(projectBranchId),
     ])
 
-    await AMQPLib.notifyOnBranchDelete({
+    await EventLib.notifyOnBranchDelete({
       projectId,
       branchId: projectBranchId,
       workspaceId,

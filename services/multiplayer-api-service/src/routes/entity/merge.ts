@@ -22,7 +22,7 @@ import {
   IPopulatedEntityStateDocument,
 } from '@multiplayer/models'
 import {
-  AMQPLib,
+  EventLib,
   CommitLib,
   EntityLib,
   ProjectBranchLib,
@@ -321,7 +321,7 @@ export default async (req: Request, res: Response, next: NextFunction) => {
 
     await Promise.all([
       ...deletedEntities.map(deletedEntity =>
-        AMQPLib.notifyOnEntityDelete({
+        EventLib.notifyOnEntityDelete({
           workspaceId,
           projectId,
           entityId: deletedEntity.entity.entityId.toString(),
@@ -332,12 +332,12 @@ export default async (req: Request, res: Response, next: NextFunction) => {
       ),
 
       shouldCreateNewEntity && updatedBaseEntityCommit
-        ? AMQPLib.notifyOnEntityCreate({
+        ? EventLib.notifyOnEntityCreate({
           entity: baseEntity.toJSON(),
           entityCommit: updatedBaseEntityCommit.toJSON(),
           isDefaultBranch: !!projectBranch.default,
         })
-        : AMQPLib.notifyOnEntityUpdate({
+        : EventLib.notifyOnEntityUpdate({
           entity: baseEntity.toObject(),
           entityUpdatedAt: baseEntity.updatedAt || '',
           isDefaultBranch: !!projectBranch.default,

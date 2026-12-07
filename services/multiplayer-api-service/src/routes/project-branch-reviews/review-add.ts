@@ -8,7 +8,7 @@ import {
 } from '@multiplayer/models'
 import { ObjectId } from '@multiplayer/mongo'
 import { ThreadStatus } from '@multiplayer/types'
-import { AMQPLib } from '../../lib'
+import { EventLib } from '../../lib'
 
 export default async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -54,7 +54,7 @@ export default async (req: Request, res: Response, next: NextFunction) => {
     res.status(200).json(projectBranchReview)
 
     if (thread && commentDoc) {
-      await AMQPLib.notifyOnThreadCreate({
+      await EventLib.notifyOnThreadCreate({
         thread: thread.toJSON(),
         comment: commentDoc.toJSON(),
       })

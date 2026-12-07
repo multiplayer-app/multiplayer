@@ -24,7 +24,7 @@ import {
   ProjectBranchModel,
 } from '@multiplayer/models'
 import logger from '@multiplayer/logger'
-import { AMQPLib, CommitLib, ProjectLinkLib } from '.'
+import { EventLib, CommitLib, ProjectLinkLib } from '.'
 import { getLatestEntityState } from './project-branch.lib'
 import { InternalError, NotFoundError } from 'restify-errors'
 
@@ -195,7 +195,7 @@ export class EntityUpdateLib {
       })
       await EntityUpdateLib.processEntityActions(entityState.entity, newDoc, commit._id.toString())
 
-      await AMQPLib.notifyOnCommit({
+      await EventLib.notifyOnCommit({
         commit,
         entityCommits: commit.entityCommits as any as IEntityCommitDocument[],
         isDefaultBranch: !!projectBranch.default,

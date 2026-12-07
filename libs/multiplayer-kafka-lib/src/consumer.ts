@@ -111,43 +111,4 @@ export class KafkaConsumer {
       eachMessage: async ({ topic, message }) => this.listenFnWrapper(topic, message),
     })
   }
-
-  public async listenBatch(options: Omit<ConsumerRunConfig, 'eachMessage' | 'eachBatch'>) {
-    const topics = Object.keys(this.listeners)
-
-    await this.consumer.subscribe({
-      topics,
-      fromBeginning: true,
-    })
-
-    await this.consumer.run({
-      eachBatchAutoResolve: true,
-      ...options,
-      eachBatch: async ({
-        batch,
-        resolveOffset,
-        heartbeat,
-        commitOffsetsIfNecessary,
-        uncommittedOffsets,
-        isRunning,
-        isStale,
-        pause,
-      }) => {
-        for (const message of batch.messages) {
-          if (!this.listeners[batch.topic]?.length) {
-            logger.error(`[KAFKAJS] Missing handler for topic ${batch.topic}`)
-          }
-
-          try {
-            await Promise.all(batch.messages.map(message => this.listenFnWrapper(batch.topic, message)))
-          } catch (batchError) {
-            logger.error(batchError, '[KAFKAJS] Batch fn error')
-          }
-
-          resolveOffset(message.offset)
-          await heartbeat()
-        }
-      },
-    })
-  }
 }

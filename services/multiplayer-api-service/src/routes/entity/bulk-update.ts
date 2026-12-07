@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express'
 import { InvalidArgumentError } from 'restify-errors'
-import { AMQPLib, EntityLib, CommitLib } from '../../lib'
+import { EventLib, EntityLib, CommitLib } from '../../lib'
 import { CommitType } from '@multiplayer/types'
 import { IEntityCommitDocument, IEntityCommitWithEntityDocument } from '@multiplayer/models'
 
@@ -45,7 +45,7 @@ export default async (req: Request, res: Response, next: NextFunction) => {
     }
 
     await Promise.all(updatedEntities.map((updatedEntity) =>
-      AMQPLib.notifyOnEntityUpdate({
+      EventLib.notifyOnEntityUpdate({
         entity: updatedEntity.entity.toJSON(),
         entityUpdatedAt: updatedEntity.entity.updatedAt || '',
         isDefaultBranch: !!projectBranch.default,

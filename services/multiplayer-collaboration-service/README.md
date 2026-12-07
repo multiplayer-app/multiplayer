@@ -5,8 +5,9 @@
 | Variable name                      | Description                                     | Required | Default                                       |
 |------------------------------------|-------------------------------------------------|----------|-----------------------------------------------|
 | `API_PREFIX`                       | App http uri prefix. Ex.: `/v1`                  |   ✘      | `/api/v0`                                     |
-| `AMQP_COLLABORATION_EVENT_QUEUE`   | Amqp queue binded to event queue                |   ✘      | `collaboration-event`                         |
-| `AMQP_EVENT_QUEUE`                 | Amqp exchange events queue                      |   ✘      | `event`                                       |
+| `REDIS_EVENT_STREAM_KEY`           | Redis stream the API service publishes events to. Must be the same in the API, collaboration and radar services |   ✘      | `multiplayer:events`                          |
+| `REDIS_EVENT_STREAM_GROUP`         | Consumer group this service reads the stream as |   ✘      | `collaboration`                               |
+| `EVENT_PUSH_MAX_AGE_MS`            | An event older than this is not pushed to the clients |   ✘      | `60000`                                       |
 | `INTERNAL_API_SERVICE_URI`         | Internal base URI for multiplayer-api-service    |   ✘      | `http://localhost:3001/internal/v0/api`       |
 | `PORT`                             | App listen http port. Ex.: `3000`               |   ✘      | 3000                                          |
 | `HTTP_HOST`                        | App listen http host. Ex.: `127.0.0.1`          |   ✘      | 0.0.0.0                                       |

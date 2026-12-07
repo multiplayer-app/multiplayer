@@ -2,7 +2,7 @@ import type { Request, Response, NextFunction } from 'express'
 import { ProjectLinkObjectType } from '@multiplayer/types'
 import {
   ProjectLinkLib,
-  AMQPLib,
+  EventLib,
 } from '../../lib'
 
 export default async (req: Request, res: Response, next: NextFunction) => {
@@ -23,7 +23,7 @@ export default async (req: Request, res: Response, next: NextFunction) => {
       },
     )
 
-    await AMQPLib.notifyOnProjectLinkDelete({
+    await EventLib.notifyOnProjectLinkDelete({
       workspaceId,
       projectId,
       branchId: projectBranchId,

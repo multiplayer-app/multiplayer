@@ -23,7 +23,7 @@ import {
   ProjectLinkModel,
 } from '@multiplayer/models'
 import {
-  AMQPLib,
+  EventLib,
   CommitLib,
   EntityCommitLib,
   EntityLib,
@@ -221,7 +221,7 @@ async function notifyAboutChanges(
   branchId: ObjectId | string,
 ) {
   await Promise.all(createdEntities.map((compResponse) =>
-    AMQPLib.notifyOnEntityCreate({
+    EventLib.notifyOnEntityCreate({
       entity: compResponse.entity.toJSON(),
       entityCommit: compResponse.entityCommit.toJSON(),
       isDefaultBranch,
@@ -229,7 +229,7 @@ async function notifyAboutChanges(
   ))
 
   await Promise.all(updatedEntities.map((state) =>
-    AMQPLib.notifyOnEntityUpdate({
+    EventLib.notifyOnEntityUpdate({
       entity: state.entity.toJSON(),
       entityUpdatedAt: state.entity.updatedAt || '',
       isDefaultBranch,

@@ -14,8 +14,9 @@
 | `INTERNAL_VERSION_SERVICE_URI`                        |                                                 |   ✘      | `http://localhost:3000/internal/v0/version`   |
 | `INTERNAL_GIT_SERVICE_URI`                            |                                                 |   ✘      | `http://localhost:3000/internal/v0/git`       |
 | `INTERNAL_COLLABORATION_SERVICE_URI`                  |                                                 |   ✘      | `http://localhost:3002/internal/v0/collaboration` |
-| `AMQP_EVENT_QUEUE`                                    |                                                 |   ✘      | `event`                                       |
-| `AMQP_RADAR_EVENT_QUEUE`                              |                                                 |   ✘      | `radar-event`                                 |
+| `INTERNAL_REQUEST_TIMEOUT_MS`                         | Timeout of a request to another internal service |   ✘      | `60000`                                       |
+| `REDIS_EVENT_STREAM_KEY`                              | Redis stream the API service publishes events to. Must be the same in the API, collaboration and radar services |   ✘      | `multiplayer:events`                          |
+| `REDIS_EVENT_STREAM_GROUP`                            | Consumer group this service reads the stream as |   ✘      | `radar`                                       |
 | `INTEGRATION_JWT_SECRET`                              |                                                 |   ✘      | `sample_jwt_secret`                           |
 | `KAFKA_URI`                                           |                                                 |   ✘      |                                               |
 | `KAFKA_AUTH_MECHANISM`                                | `plain` (self-hosted) or `gcp-oauthbearer` (Google Cloud Managed Service for Apache Kafka, auths via the pod's attached GCP service account) |   ✘      | `plain`                                       |
@@ -33,7 +34,7 @@
 | `S3_DEBUG_SESSIONS_BUCKET`                            |                                                 |   ✘      | `debug-sessions-bucket`                       |
 | `ANALYTICS_DB_ENGINE`                                 | `clickhouse` or `duckdb`. `duckdb` is a lightweight, fully self-hosted alternative that trades ClickHouse's server/scale-out model for a single embedded file. Safe with multiple replicas via Redis leader election - see "DuckDB with multiple replicas" below. |   ✘      | `clickhouse`                                  |
 | `DUCKDB_FILE_PATH`                                    | Only used when `ANALYTICS_DB_ENGINE=duckdb`. Must be on a persistent volume in any real deployment. |   ✘      | `./data/radar.duckdb`                         |
-| `AMQP_STORE_RPC_QUEUE`                                | Only used when `ANALYTICS_DB_ENGINE=duckdb`. Queue non-leader replicas use to forward Store calls to the elected leader. |   ✘      | `radar-duckdb-store-rpc`                      |
+| `REDIS_STORE_RPC_KEY`                                 | Only used when `ANALYTICS_DB_ENGINE=duckdb`. Redis list non-leader replicas push Store calls to for the elected leader; replies go to `<key>:reply:<replica>`. |   ✘      | `radar:duckdb:store-rpc`                      |
 | `REDIS_STORE_LEADER_KEY`                              | Only used when `ANALYTICS_DB_ENGINE=duckdb`. Redis key holding the DuckDB store leader election lease. |   ✘      | `radar:duckdb:leader`                         |
 | `STORE_LEADER_TTL_SECONDS`                            | Only used when `ANALYTICS_DB_ENGINE=duckdb`. Lease TTL - a dead leader's lease expires and another replica takes over after this long. |   ✘      | 15                                            |
 | `STORE_LEADER_RENEW_INTERVAL_MS`                      | Only used when `ANALYTICS_DB_ENGINE=duckdb`. How often the leader renews its lease / followers poll for a leadership change. |   ✘      | 5000                                          |
@@ -60,23 +61,24 @@ This is solved via Redis leader election (`src/store/leader-election.ts`): exact
 replica is elected leader and is the only one that ever touches its local DuckDB file.
 
 - **Reads/writes**: every replica's `Store` is a facade (`src/store/index.ts`) that
-  runs locally when this replica is leader, or forwards to the leader over AMQP
-  request/reply (`src/store/remote/remote.store.ts` / `src/store/leader-listener.ts`,
-  queue `AMQP_STORE_RPC_QUEUE`) when it's a follower. This covers every entry point
-  uniformly - HTTP routes, WebSocket rrweb writes, the AMQP S3-archival queue, and the
-  cron sweep - since they all go through the same `Store` singleton.
+  runs locally when this replica is leader, or forwards to the leader with a
+  request/reply over Redis lists (`src/store/remote/remote.store.ts` /
+  `src/store/leader-listener.ts`, transport in `src/store/remote/rpc.ts`, list
+  `REDIS_STORE_RPC_KEY`) when it's a follower. This covers every entry point
+  uniformly - HTTP routes, WebSocket rrweb writes, and the cron sweep - since they all
+  go through the same `Store` singleton. A forwarded call carries a deadline: a leader
+  that gets to it after its sender has stopped waiting skips it instead of running it.
 - **Kafka ingest**: the 5 topics that feed the analytics store (debug/continuous-debug
   session spans+logs, error spans) run on their own consumer group
   (`<service-name>-store`) that only the leader consumes - started on leadership gain,
-  stopped on loss. This keeps the highest-volume path off AMQP entirely and makes it
+  stopped on loss. This keeps the highest-volume path off the store RPC entirely and makes it
   failover-safe: while no replica is leader, messages simply wait in Kafka rather than
   being forwarded-and-lost (the underlying kafka client library commits offsets even
   when a handler throws, so a failed forward would otherwise be silently dropped).
 
-Requirements for this to work: all replicas must share the same Redis instance and be
-able to reach the same RabbitMQ broker (both already required elsewhere in this
-service). No pod-to-pod networking is needed - routing is entirely by Redis key /
-AMQP queue name, never by replica address.
+Requirements for this to work: all replicas must share the same Redis instance
+(already required elsewhere in this service). No pod-to-pod networking is needed -
+routing is entirely by Redis key, never by replica address.
 
 **Accepted limitations**, given this data is short-lived and archived to S3 at session
 stop anyway:
@@ -88,8 +90,7 @@ stop anyway:
   group left off - a one-time gap equivalent to brief deploy downtime.
 - Moving a debug session's data to S3 (`moveDataToS3`) spans a count and a copy; if
   leadership changes between them, the count could be stale relative to what actually
-  got archived. The AMQP queue redelivers once on failure, which narrows but doesn't
-  eliminate this window.
+  got archived.
 - With `ANALYTICS_DB_ENGINE=clickhouse` (a real shared server), none of this applies -
   leader election never starts and the store consumer runs unconditionally on every
   replica, exactly as before this feature existed.

@@ -11,7 +11,6 @@ import {
   Config as AuthConfig,
 } from '@multiplayer/auth'
 import mongo from '@multiplayer/mongo'
-import AMQP from '@multiplayer/amqp'
 import redis from '@multiplayer/redis'
 import {
   expressErrorHandlerMiddleware,
@@ -34,7 +33,6 @@ mongo.connect().catch(error => {
   logger.error(error, 'Error happened on initial Mongo connection. Exiting...')
   process.exit(1)
 })
-AMQP.connect()
 redis.connect()
 
 export const app = express()

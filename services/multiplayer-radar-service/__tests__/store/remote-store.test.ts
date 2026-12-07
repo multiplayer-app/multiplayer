@@ -1,19 +1,27 @@
-// Real round trip against RabbitMQ (same convention as duckdb-store.test.ts/
+// Real round trip against Redis (same convention as duckdb-store.test.ts/
 // radar-detection.test.ts using a real DuckDB/Mongo connection rather than mocking the
-// dependency) - proves remote.store.ts's AMQP.request calls actually reach
-// leader-listener.ts's AMQP.listen handler and get dispatched to a real local store.
+// dependency) - proves remote.store.ts's requests actually reach leader-listener.ts's
+// handler over the Redis lists and get dispatched to a real local store.
 // Leader-election itself is mocked here (it already has its own dedicated test file) -
 // this test only needs to agree that "there is a leader", not re-verify how one gets
 // elected.
+// A list of this suite's own: a suite that imported the app earlier in the same jest process
+// (--runInBand) has left an elected leader serving the default one
+jest.mock('../../src/config', () => ({
+  ...jest.requireActual('../../src/config'),
+  REDIS_STORE_RPC_KEY: 'radar:duckdb:store-rpc:remote-store-test',
+}))
+
 jest.mock('../../src/store/leader-election', () => ({
   waitForLeader: jest.fn().mockResolvedValue('fixed-leader-id'),
   refreshNow: jest.fn().mockResolvedValue(undefined),
 }))
 
-import AMQP from '@multiplayer/amqp'
+import redis from '@multiplayer/redis'
 import { duckdbStore } from '../../src/store/duckdb/duckdb.store'
 import { remoteStore } from '../../src/store/remote/remote.store'
 import * as LeaderListener from '../../src/store/leader-listener'
+import * as StoreRpc from '../../src/store/remote/rpc'
 
 const TABLE = 'debug_session.rrweb_events'
 
@@ -29,7 +37,7 @@ const rrwebRow = (overrides: Partial<Record<string, any>> = {}) => ({
 })
 
 beforeAll(async () => {
-  await AMQP.connect()
+  await redis.connect()
   await duckdbStore.connect()
   // leader-listener.ts's handlers dispatch to '../store'.localStore, which resolves to
   // duckdbStore whenever ANALYTICS_DB_ENGINE=duckdb (already the case per .env.test,
@@ -41,7 +49,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await LeaderListener.stop()
   await duckdbStore.disconnect()
-  await AMQP.disconnect()
+  StoreRpc.close()
+  await redis.disconnect()
 })
 
 describe('remote store <-> leader listener round trip', () => {
@@ -83,5 +92,29 @@ describe('remote store <-> leader listener round trip', () => {
     await expect(
       remoteStore.select('table_that_does_not_exist_xyz', {}),
     ).rejects.toBeInstanceOf(Error)
+  })
+
+  it('does not run a request its sender has stopped waiting for', async () => {
+    // No leader is serving: the request stays in the list past its deadline
+    await LeaderListener.stop()
+
+    await expect(
+      StoreRpc.request(
+        { op: 'insert', args: [TABLE, [rrwebRow({ id: 'remote-rrweb-late', debugSessionId: 'ds-remote-late' })]] },
+        200,
+      ),
+    ).rejects.toBeInstanceOf(StoreRpc.RpcTimeoutError)
+
+    const insert = jest.spyOn(duckdbStore, 'insert')
+
+    await LeaderListener.start()
+
+    // Sent after the late insert, so answered after the leader has gone past it
+    const count = await remoteStore.countTotal(TABLE, { debugSessionId: 'ds-remote-late' })
+
+    expect(insert).not.toHaveBeenCalled()
+    expect(count).toBe(0)
+
+    insert.mockRestore()
   })
 })

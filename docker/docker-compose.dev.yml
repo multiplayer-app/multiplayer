@@ -57,16 +57,6 @@ services:
       - multiplayer-platform-dev-mongo-data:/data/db
     networks: *networks
 
-  rabbit:
-    image: rabbitmq:3.10-management
-    restart: on-failure
-    volumes:
-      - multiplayer-platform-dev-rabbit-data:/var/lib/rabbitmq/mnesia/
-    ports:
-      - 15672:15672
-      - 5672:5672
-    networks: *networks
-
   redis:
     image: redis:alpine
     command: redis-server
@@ -266,7 +256,6 @@ services:
 volumes:
   multiplayer-platform-dev-mongo-data:
   multiplayer-platform-dev-mongocryptd-data:
-  multiplayer-platform-dev-rabbit-data:
   multiplayer-platform-dev-minio-data:
   multiplayer-platform-dev-redis-ui-data:
   multiplayer-platform-dev-clickhouse-logs:

@@ -2,6 +2,22 @@ import * as redis from 'redis'
 import type { RedisClientType, SetOptions } from 'redis'
 import logger from '@multiplayer/logger'
 import { REDIS_URI as _REDIS_URI } from './config'
+import * as stream from './stream'
+import type {
+  StreamConsumeOptions,
+  StreamConsumer,
+  StreamGroupStats,
+  StreamMessageInfo,
+  StreamPublishOptions,
+} from './stream'
+
+export type {
+  StreamConsumeOptions,
+  StreamConsumer,
+  StreamGroupStats,
+  StreamMessageInfo,
+  StreamPublishOptions,
+}
 
 export const REDIS_URI = _REDIS_URI
 
@@ -238,6 +254,30 @@ export const lockKey = async (
   }
 }
 
+const connected = (): RedisClient => {
+  if (!client) {
+    throw new Error('[REDIS] Not connected')
+  }
+
+  return client
+}
+
+export const publishToStream = async (
+  key: string,
+  message: unknown,
+  options?: StreamPublishOptions,
+): Promise<string> => stream.publish(connected(), key, message, options)
+
+// Each consumer reads on a connection of its own, and acknowledges on the shared one, which
+// has to be connected (connect())
+export const consumeStream = <T = any>(options: StreamConsumeOptions<T>): StreamConsumer =>
+  stream.consume(createClient(), connected, options)
+
+export const getStreamGroupStats = async (
+  key: string,
+  group: string,
+): Promise<StreamGroupStats | undefined> => stream.groupStats(connected(), key, group)
+
 export default {
   connect,
   disconnect,
@@ -250,4 +290,7 @@ export default {
   mget,
   ping,
   lockKey,
+  publishToStream,
+  consumeStream,
+  getStreamGroupStats,
 }

@@ -1259,6 +1259,9 @@ importers:
       '@multiplayer/logger':
         specifier: 0.0.1
         version: link:../multiplayer-logger-lib
+      '@opentelemetry/api':
+        specifier: 1.10.0
+        version: 1.10.0
       redis:
         specifier: 6.3.0
         version: 6.3.0(@opentelemetry/api@1.10.0)
@@ -1445,9 +1448,6 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.28.0
         version: 1.28.0(zod@3.25.55)
-      '@multiplayer/amqp':
-        specifier: 0.0.1
-        version: link:../../libs/multiplayer-amqp-lib
       '@multiplayer/apm':
         specifier: 0.0.1
         version: link:../../libs/multiplayer-apm-lib
@@ -1692,9 +1692,6 @@ importers:
 
   services/multiplayer-collaboration-service:
     dependencies:
-      '@multiplayer/amqp':
-        specifier: 0.0.1
-        version: link:../../libs/multiplayer-amqp-lib
       '@multiplayer/apm':
         specifier: 0.0.1
         version: link:../../libs/multiplayer-apm-lib
@@ -1852,9 +1849,6 @@ importers:
       '@multiplayer-app/session-recorder-node':
         specifier: 2.0.89
         version: 2.0.89
-      '@multiplayer/amqp':
-        specifier: 0.0.1
-        version: link:../../libs/multiplayer-amqp-lib
       '@multiplayer/apm':
         specifier: 0.0.1
         version: link:../../libs/multiplayer-apm-lib

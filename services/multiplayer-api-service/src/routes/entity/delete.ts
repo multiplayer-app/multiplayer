@@ -6,7 +6,7 @@ import {
   InvalidArgumentError,
 } from 'restify-errors'
 import {
-  AMQPLib,
+  EventLib,
   CommitLib,
   EntityLib,
 } from '../../lib'
@@ -64,7 +64,7 @@ export default async (req: Request, res: Response, next: NextFunction) => {
       },
     )
 
-    await AMQPLib.notifyOnEntityDelete({
+    await EventLib.notifyOnEntityDelete({
       workspaceId,
       projectId,
       entityId,

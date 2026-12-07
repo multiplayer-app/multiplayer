@@ -45,3 +45,23 @@ export const createHistogram = (
 
   return histogram
 }
+
+// Read on every collection; a value that cannot be told (undefined) is left out
+export const createObservableGauge = (
+  gaugeName: string,
+  observe: () => Promise<number | undefined> | number | undefined,
+  attributes: { unit?: string, description?: string } = {},
+) => {
+  const gauge = meterProvider.getMeter('default')
+    .createObservableGauge(gaugeName, attributes)
+
+  gauge.addCallback(async (result) => {
+    const value = await observe()
+
+    if (value !== undefined) {
+      result.observe(value)
+    }
+  })
+
+  return gauge
+}

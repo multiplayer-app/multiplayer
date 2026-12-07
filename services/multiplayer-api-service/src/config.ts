@@ -59,8 +59,8 @@ export const OPENSEARCH_URI = process.env.OPENSEARCH_URI as string || 'http://lo
 export const NUM_OF_SHARDS = Number.parseInt(process.env.NUM_OF_SHARDS || '1')
 export const NUM_OF_REPLICAS = Number.parseInt(process.env.NUM_OF_REPLICAS || '1')
 
-export const AMQP_AI_EVENT_QUEUE = process.env.AMQP_AI_EVENT_QUEUE || 'ai-event'
-export const AMQP_EVENT_QUEUE = process.env.AMQP_EVENT_QUEUE || 'event'
+// Redis stream the collaboration and radar services read entity/branch/comment events from
+export const REDIS_EVENT_STREAM_KEY = process.env.REDIS_EVENT_STREAM_KEY || 'multiplayer:events'
 export const OPENAI_BASE_URL = process.env.OPENAI_BASE_URL || 'https://openrouter.ai/api/v1'
 export const DEFAULT_MODEL_NAME = process.env.DEFAULT_MODEL_NAME || 'openai/gpt-4o-mini'
 export const MULTIPLAYER_BASE_API_URL = process.env.MULTIPLAYER_BASE_API_URL || 'https://api.multiplayer.app'

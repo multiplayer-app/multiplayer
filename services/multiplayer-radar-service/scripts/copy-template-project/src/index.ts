@@ -10,7 +10,7 @@ import {
 import { Upload } from '@aws-sdk/lib-storage'
 import stream from 'stream'
 // import {
-//   CollaborationAMQPMessageType,
+//   CollaborationEventType,
 //   EntityType,
 //   RadarDetectionSource,
 // } from '@multiplayer/types'
@@ -23,10 +23,8 @@ import {
   ObjectCannedACL, GetObjectOutput,
   GetObjectCommandOutput,
 } from '@aws-sdk/client-s3'
-// import AMQP from '@multiplayer/amqp'
 // import * as Clickhouse from '@multiplayer/clickhouse'
 
-export const AMQP_EVENT_QUEUE = process.env.AMQP_EVENT_QUEUE || 'event'
 export const CLICKHOUSE_RADAR_DB = process.env.CLICKHOUSE_RADAR_DB || 'radar'
 export const CLICKHOUSE_RADAR_DETECTIONS_TABLE_NAME = process.env.CLICKHOUSE_RADAR_DETECTIONS_TABLE_NAME || 'detections'
 

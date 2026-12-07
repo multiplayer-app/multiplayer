@@ -1,11 +1,15 @@
 import Prometheus from 'prom-client'
 import { DefaultPrometheusClient } from '@multiplayer/prometheus'
+import redis from '@multiplayer/redis'
+import { REDIS_EVENT_STREAM_GROUP, REDIS_EVENT_STREAM_KEY } from './config'
 
 class PrometheusClient extends DefaultPrometheusClient {
   private readonly retryCounter: Prometheus.Counter
   private readonly activeDocsNumber: Prometheus.Gauge
   private readonly memoryUsedByDoc: Prometheus.Gauge
   private readonly usersInDoc: Prometheus.Gauge
+  private readonly eventStreamPending: Prometheus.Gauge
+  private readonly eventStreamLag: Prometheus.Gauge
 
   constructor() {
     super()
@@ -35,6 +39,33 @@ class PrometheusClient extends DefaultPrometheusClient {
       labelNames: ['projectBranch', 'entityId'],
     })
     this.register.registerMetric(this.usersInDoc)
+
+    this.eventStreamLag = new Prometheus.Gauge({
+      name: 'event_stream_lag',
+      help: 'Events this service has not taken from the event stream yet (Redis 7.0 and later)',
+    })
+    this.register.registerMetric(this.eventStreamLag)
+
+    this.eventStreamPending = new Prometheus.Gauge({
+      name: 'event_stream_pending',
+      help: 'Events this service has taken from the event stream and not finished',
+      // Read on every scrape, for both gauges
+      collect: async () => {
+        const stats = await redis.getStreamGroupStats(REDIS_EVENT_STREAM_KEY, REDIS_EVENT_STREAM_GROUP)
+          .catch(() => undefined)
+
+        if (!stats) {
+          return
+        }
+
+        this.eventStreamPending.set(stats.pending)
+
+        if (stats.lag !== undefined) {
+          this.eventStreamLag.set(stats.lag)
+        }
+      },
+    })
+    this.register.registerMetric(this.eventStreamPending)
   }
 
   updateRetryCounter(baseUrl: string) {

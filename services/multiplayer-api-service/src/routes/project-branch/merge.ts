@@ -22,7 +22,7 @@ import {
   IEntityCommit,
 } from '@multiplayer/types'
 import {
-  AMQPLib,
+  EventLib,
   ProjectLinkLib,
   GitRefTagLib,
 } from '../../lib'
@@ -273,12 +273,12 @@ async function notifyAboutChanges(entities: {
   deleted: EntityDeletedMessage[]
 }) {
   await Promise.all(entities.created.map((message) =>
-    AMQPLib.notifyOnEntityCreate(message),
+    EventLib.notifyOnEntityCreate(message),
   ))
   await Promise.all(entities.deleted.map((message) =>
-    AMQPLib.notifyOnEntityDelete(message),
+    EventLib.notifyOnEntityDelete(message),
   ))
   await Promise.all(entities.updated.map((message) =>
-    AMQPLib.notifyOnEntityUpdate(message),
+    EventLib.notifyOnEntityUpdate(message),
   ))
 }

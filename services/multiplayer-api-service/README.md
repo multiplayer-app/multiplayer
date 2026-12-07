@@ -43,6 +43,7 @@
 | `STRIPE_FREE_PRODUCT_ID`         |                                                 |   +      |                                               |
 | `REDIS_OAUTH_STATE_TTL`          | Redis oauth state cache ttl                     |   ✘      | `180`                                         |
 | `REDIS_OAUTH_STATE_PREFIX`       | Redis oauth state cache prefix                   |   ✘      | `oauth_state:`                                |
+| `REDIS_EVENT_STREAM_KEY`         | Redis stream entity/branch/comment events are published to. Must be the same in the API, collaboration and radar services |   ✘      | `multiplayer:events`                          |
 
 ## OAuth apps
 

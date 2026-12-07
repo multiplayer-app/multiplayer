@@ -264,12 +264,35 @@ const insertOne = async (conn: DuckDBConnection, table: string, row: Record<stri
 // queries rather than a batched multi-row VALUES with string interpolation - see the
 // Phase 2 plan for why (this is new code, not a port of existing behavior, so it
 // doesn't need to replicate the ClickHouse query-builder's naive interpolation).
+//
+// The rows of a call are stored in one transaction: all of them or none. A call that failed
+// part-way used to leave its first rows behind, which the caller's retry then stored again
+// (these tables have no dedup). It is also one commit for the call, not one per row.
 const insert = async (table: string, data: any, _asyncInsert?: boolean): Promise<void> => {
   const rows: Record<string, any>[] = Array.isArray(data) ? data : [data]
 
+  if (!rows.length) {
+    return
+  }
+
   await withConnection(async conn => {
-    for (const row of rows) {
-      await insertOne(conn, table, row)
+    if (rows.length === 1) {
+      await insertOne(conn, table, rows[0])
+      return
+    }
+
+    await conn.run('BEGIN TRANSACTION')
+
+    try {
+      for (const row of rows) {
+        await insertOne(conn, table, row)
+      }
+
+      await conn.run('COMMIT')
+    } catch (err) {
+      // The connection is closed right after, which would roll back too
+      await conn.run('ROLLBACK').catch(() => undefined)
+      throw err
     }
   })
 }
