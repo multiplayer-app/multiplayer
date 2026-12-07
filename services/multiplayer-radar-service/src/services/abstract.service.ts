@@ -4,6 +4,7 @@ import {
   type InternalAxiosRequestConfig,
   fetch,
 } from '@multiplayer/fetch'
+import { INTERNAL_REQUEST_TIMEOUT_MS } from '../config'
 
 export abstract class AbstractService {
   protected instance: AxiosInstance
@@ -12,6 +13,7 @@ export abstract class AbstractService {
     this.instance = fetch.create({
       baseURL: this.getBaseUrl(),
       withCredentials: true,
+      timeout: INTERNAL_REQUEST_TIMEOUT_MS,
     })
 
     this.instance.defaults.headers.Cookie = sessionCookie

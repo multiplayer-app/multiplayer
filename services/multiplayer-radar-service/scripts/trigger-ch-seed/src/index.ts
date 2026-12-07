@@ -6,17 +6,17 @@ import {
   EntityModel,
 } from '@multiplayer/models'
 import {
-  CollaborationAMQPMessageType,
+  CollaborationEventType,
   EntityType,
   RadarDetectionSource,
   EntityCommitChangeType,
 } from '@multiplayer/types'
 import logger from '@multiplayer/logger'
-import AMQP from '@multiplayer/amqp'
+import redis from '@multiplayer/redis'
 import * as Clickhouse from '@multiplayer/clickhouse'
 import { slugifyString } from '@multiplayer/util-shared'
 
-export const AMQP_EVENT_QUEUE = process.env.AMQP_EVENT_QUEUE || 'event'
+export const REDIS_EVENT_STREAM_KEY = process.env.REDIS_EVENT_STREAM_KEY || 'multiplayer:events'
 export const CLICKHOUSE_RADAR_DB = process.env.CLICKHOUSE_RADAR_DB || 'radar'
 export const CLICKHOUSE_RADAR_DETECTIONS_TABLE_NAME = process.env.CLICKHOUSE_RADAR_DETECTIONS_TABLE_NAME || 'detections'
 
@@ -26,7 +26,7 @@ const main = async () => {
   let exitWithError = false
   try {
     await mongo.connect()
-    await AMQP.connect()
+    await redis.connect()
     await Clickhouse.connect()
 
     const branchesCount = await ProjectBranchModel.countDocuments({ default: true })
@@ -83,10 +83,10 @@ const main = async () => {
             new: true,
           })
 
-          await AMQP.publish(
-            AMQP_EVENT_QUEUE,
+          await redis.publishToStream(
+            REDIS_EVENT_STREAM_KEY,
             {
-              type: CollaborationAMQPMessageType.ENTITY_UPDATE,
+              type: CollaborationEventType.ENTITY_UPDATE,
               variables: {
                 entity: _entity,
                 entityUpdatedAt: _entity.updatedAt || '',
@@ -94,7 +94,6 @@ const main = async () => {
                 branchId: projectBranch._id.toString(),
               },
             },
-            { durable: true, fanout: true },
           )
 
 
@@ -131,10 +130,10 @@ const main = async () => {
             //   new: true,
             // })
 
-            // await AMQP.publish(
-            //   AMQP_EVENT_QUEUE,
+            // await redis.publishToStream(
+            //   REDIS_EVENT_STREAM_KEY,
             //   {
-            //     type: CollaborationAMQPMessageType.ENTITY_UPDATE,
+            //     type: CollaborationEventType.ENTITY_UPDATE,
             //     variables: {
             //       entity: _entity,
             //       entityUpdatedAt: _entity.updatedAt || '',
@@ -142,7 +141,6 @@ const main = async () => {
             //       branchId: projectBranch._id.toString(),
             //     },
             //   },
-            //   { durable: true, fanout: true },
             // )
           }
         }
@@ -165,7 +163,7 @@ const main = async () => {
   } finally {
     await mongo.disconnect()
     await Clickhouse.disconnect()
-    await AMQP.disconnect()
+    await redis.disconnect()
 
     process.exit(Number(exitWithError))
   }

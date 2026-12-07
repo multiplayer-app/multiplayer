@@ -37,7 +37,7 @@ import { createEntityCommit, createEntityCommitWithEntityVersion, getDuplicatesW
 import * as CommitLib from './commit.lib'
 import * as ProjectLinkLib from './project-link.lib'
 import * as GitRefTagLib from './git-ref-tag.lib'
-import * as AMQPLib from './amqp.lib'
+import * as EventLib from './event.lib'
 import { fetch } from '@multiplayer/fetch'
 import logger from '@multiplayer/logger'
 import { slugifyString } from '@multiplayer/util-shared'
@@ -284,7 +284,7 @@ export const createEntityWithCommit = async (params: {
     workspaceUsers: workspaceUser ? [workspaceUser._id.toString()] : [],
   })
 
-  await AMQPLib.notifyOnEntityCreate({
+  await EventLib.notifyOnEntityCreate({
     entity: entity.toJSON(),
     entityCommit: entityCommit.toJSON(),
     isDefaultBranch: !!projectBranch.default,

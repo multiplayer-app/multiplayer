@@ -40,7 +40,7 @@ import {
   WorkspaceLib,
   ProjectLib,
   VersionUserLib as UserLib,
-  AMQPLib,
+  EventLib,
 } from '../lib'
 import { EntityCommitHelper } from '../helpers'
 import { S3_PRIVATE_BUCKET } from '../config'
@@ -315,7 +315,7 @@ const _cloneEntityCommit = async (
     if (!entity) {
       throw new Error('Failed to get entity')
     }
-    await AMQPLib.notifyOnEntityCreate({
+    await EventLib.notifyOnEntityCreate({
       entity: entity.toJSON(),
       entityCommit: copiedEntityCommit.toJSON(),
       isDefaultBranch: true,

@@ -20,6 +20,7 @@
     ],
     "dependencies": {
       "@multiplayer/logger": "0.0.1",
+      "@opentelemetry/api": "1.10.0",
       "redis": "6.3.0"
     },
     "devDependencies": {

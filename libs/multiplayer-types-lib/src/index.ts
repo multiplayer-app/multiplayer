@@ -1,5 +1,5 @@
 export * from './enums'
-export * from './amqp'
+export * from './messages'
 export * from './entity-data'
 export * from './responses'
 export * from './dto'

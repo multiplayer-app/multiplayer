@@ -8,7 +8,7 @@ import {
   IRadarDetection,
   RadarDetectionSource,
   RadarDetectionType,
-  CollaborationAMQPMessageType,
+  CollaborationEventType,
   EntityType,
   EntityCommitChangeType,
   EntityCommitMessage,
@@ -1014,72 +1014,72 @@ const handleEnvironmentDelete = async (message: { variables: EntityDeletedMessag
 
 export const eventListener = async (eventMessage: any) => {
   if (
-    eventMessage.type === CollaborationAMQPMessageType.ENTITY_CREATE
+    eventMessage.type === CollaborationEventType.ENTITY_CREATE
     && eventMessage.variables?.entity?.type === EntityType.API
   ) {
     await handleApiCreate(eventMessage)
   } else if (
-    eventMessage.type === CollaborationAMQPMessageType.ENTITY_COMMIT_CREATED
+    eventMessage.type === CollaborationEventType.ENTITY_COMMIT_CREATED
     && eventMessage.variables?.entity?.type === EntityType.API
   ) {
     await handleApiUpdate(eventMessage)
   } else if (
-    eventMessage.type === CollaborationAMQPMessageType.PROJECT_LINK_DELETE
+    eventMessage.type === CollaborationEventType.PROJECT_LINK_DELETE
     && eventMessage.variables?.sourceEntityType === EntityType.API
     && eventMessage.variables?.targetEntityType === EntityType.PLATFORM_COMPONENT
   ) {
     await handleApiDelete(eventMessage)
   } else if (
-    eventMessage.type === CollaborationAMQPMessageType.ENTITY_CREATE
+    eventMessage.type === CollaborationEventType.ENTITY_CREATE
     && eventMessage.variables?.entity?.type === EntityType.ENVIRONMENT
   ) {
     await handleEnvironmentCreate(eventMessage)
   } else if (
     (
-      eventMessage.type === CollaborationAMQPMessageType.ENTITY_COMMIT_CREATED
+      eventMessage.type === CollaborationEventType.ENTITY_COMMIT_CREATED
       && eventMessage.variables?.entityCommit?.entityType === EntityType.ENVIRONMENT
       && eventMessage.variables?.entityCommit?.changeType === EntityCommitChangeType.UPDATE
     ) || (
-      eventMessage.type === CollaborationAMQPMessageType.ENTITY_UPDATE
+      eventMessage.type === CollaborationEventType.ENTITY_UPDATE
       && eventMessage.variables?.entity?.type === EntityType.ENVIRONMENT
     )
   ) {
     await handleEnvironmentUpdate(eventMessage)
   } else if (
-    eventMessage.type === CollaborationAMQPMessageType.ENTITY_DELETE
+    eventMessage.type === CollaborationEventType.ENTITY_DELETE
     && eventMessage.variables?.entity?.type === EntityType.ENVIRONMENT
   ) {
     await handleEnvironmentDelete(eventMessage)
   } else if (
-    eventMessage.type === CollaborationAMQPMessageType.ENTITY_CREATE
+    eventMessage.type === CollaborationEventType.ENTITY_CREATE
     && eventMessage.variables?.entity?.type === EntityType.PLATFORM_COMPONENT
   ) {
     await handlePlatformComponentCreate(eventMessage)
   } else if (
     [
-      CollaborationAMQPMessageType.ENTITY_COMMIT_CREATED,
-      CollaborationAMQPMessageType.ENTITY_UPDATE,
+      CollaborationEventType.ENTITY_COMMIT_CREATED,
+      CollaborationEventType.ENTITY_UPDATE,
     ].includes(eventMessage.type)
     && eventMessage.variables?.entity?.type === EntityType.PLATFORM_COMPONENT
   ) {
     await handlePlatformComponentUpdate(eventMessage)
   } else if (
-    eventMessage.type === CollaborationAMQPMessageType.ENTITY_DELETE
+    eventMessage.type === CollaborationEventType.ENTITY_DELETE
     && eventMessage.variables?.entity?.type === EntityType.PLATFORM_COMPONENT
   ) {
     await handlePlatformComponentDelete(eventMessage)
   } else if (
-    eventMessage.type === CollaborationAMQPMessageType.ENTITY_CREATE
+    eventMessage.type === CollaborationEventType.ENTITY_CREATE
     && eventMessage.variables?.entity?.type === EntityType.PLATFORM
   ) {
     await handlePlatformCreate(eventMessage)
   } else if (
-    eventMessage.type === CollaborationAMQPMessageType.ENTITY_COMMIT_CREATED
+    eventMessage.type === CollaborationEventType.ENTITY_COMMIT_CREATED
     && eventMessage.variables?.entityCommit?.entityType === EntityType.PLATFORM
   ) {
     await handlePlatformUpdate(eventMessage)
   } else if (
-    eventMessage.type === CollaborationAMQPMessageType.ENTITY_DELETE
+    eventMessage.type === CollaborationEventType.ENTITY_DELETE
     && eventMessage.variables?.entity?.type === EntityType.PLATFORM
   ) {
     await handlePlatformDelete(eventMessage)

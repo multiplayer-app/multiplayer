@@ -58,7 +58,7 @@ This repository contains the self-hostable agent: the web app, backend services,
 - **Intelligent issue triage and deduplication**: we filter for high-priority bugs and group identical errors locally. You get one high-quality, merge-ready fix for critical issues, instead of an avalanche of duplicate PRs for the same bug.
 - **Multiplayer CLI:** Use the terminal UI to work through sessions, inspect context, ask an agent to debug, and turn fixes into branches or pull requests.
 - **Open SDK ecosystem:** Capture sessions from JavaScript, React Native, Go, .NET, Python, Ruby, and Java applications.
-- **Self-hostable stack:** Run the platform locally with Docker Compose, PM2, Turborepo, MongoDB, RabbitMQ, Redis, Kafka, ClickHouse, MinIO, OpenSearch, and OpenTelemetry.
+- **Self-hostable stack:** Run the platform locally with Docker Compose, PM2, Turborepo, MongoDB, Redis, Kafka, ClickHouse, MinIO, OpenSearch, and OpenTelemetry.
 
 ## Multiplayer CLI
 
@@ -109,7 +109,7 @@ For local development with PM2: Node.js, pnpm, PM2, and bunyan are also required
 
 ## Running with Docker Compose (Recommended)
 
-`docker/docker-compose.prod.yml` starts the full platform using prebuilt images from Docker Hub — all infrastructure (MongoDB, RabbitMQ, Redis, Kafka, ClickHouse, MinIO, OpenSearch, OpenTelemetry collector) plus all application services (API, auth, radar, git, collaboration, assets, notifications, version, nginx).
+`docker/docker-compose.prod.yml` starts the full platform using prebuilt images from Docker Hub — all infrastructure (MongoDB, Redis, Kafka, ClickHouse, MinIO, OpenSearch, OpenTelemetry collector) plus all application services (API, auth, radar, git, collaboration, assets, notifications, version, nginx).
 
 ### 1. Configure environment
 

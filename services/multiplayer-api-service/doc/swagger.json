@@ -5781,11 +5781,11 @@
       "Health": {
         "type": "object",
         "properties": {
-          "messageQueue": {
+          "mongodb": {
             "type": "boolean",
             "readOnly": true
           },
-          "mongodb": {
+          "redis": {
             "type": "boolean",
             "readOnly": true
           }

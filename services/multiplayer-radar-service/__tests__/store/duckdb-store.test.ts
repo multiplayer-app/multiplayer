@@ -35,6 +35,47 @@ describe('generic CRUD passthrough', () => {
   })
 })
 
+describe('insert', () => {
+  const table = 'debug_session.rrweb_events'
+  const row = (debugSessionId: string, id: number) => ({
+    id: `${debugSessionId}-${id}`,
+    workspaceId: 'w6',
+    projectId: 'p6',
+    debugSessionId,
+    type: 2,
+    data: '{}',
+    timestamp: new Date().toISOString(),
+  })
+
+  it('stores all the rows of a call or none of them', async () => {
+    await expect(duckdbStore.insert(table, [
+      row('atomic', 1),
+      row('atomic', 2),
+      { ...row('atomic', 3), notAColumn: 1 },
+    ])).rejects.toThrow()
+
+    // A caller that tries again must not find its first rows already stored
+    expect(await duckdbStore.countTotal(table, { debugSessionId: 'atomic' })).toBe(0)
+
+    await duckdbStore.insert(table, [row('atomic', 1), row('atomic', 2), row('atomic', 3)])
+    expect(await duckdbStore.countTotal(table, { debugSessionId: 'atomic' })).toBe(3)
+  })
+
+  it('stores the rows of calls made at once', async () => {
+    await Promise.all([...Array(20).keys()].map(call =>
+      duckdbStore.insert(table, [...Array(50).keys()].map(n => row('concurrent', call * 50 + n)))))
+
+    expect(await duckdbStore.countTotal(table, { debugSessionId: 'concurrent' })).toBe(1000)
+  })
+
+  it('takes a single row and no rows', async () => {
+    await duckdbStore.insert(table, row('single', 1))
+    await duckdbStore.insert(table, [])
+
+    expect(await duckdbStore.countTotal(table, { debugSessionId: 'single' })).toBe(1)
+  })
+})
+
 describe('getConnection: race with an in-flight connect()', () => {
   it('a query issued while connect() is still running waits for it instead of throwing "Not connected"', async () => {
     await duckdbStore.disconnect()

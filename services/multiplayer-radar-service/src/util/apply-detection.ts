@@ -20,7 +20,7 @@ import {
   EntityService,
 } from '../services'
 import * as PlatformUtil from './platform.util'
-import { shareEntityUpdate } from '../amqp'
+import { shareEntityUpdate } from '../events'
 import { slugifyString } from '@multiplayer/util-shared'
 
 type DocumentedEntity = Pick<IEntity, 'key'> & {

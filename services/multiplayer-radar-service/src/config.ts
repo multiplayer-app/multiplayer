@@ -3,11 +3,13 @@ export const CORS_DOMAIN = process.env.CORS_DOMAIN || '*'
 export const API_PREFIX = process.env.API_PREFIX || '/v0/radar'
 export const SWAGGER_ENABLED = (process.env.SWAGGER_ENABLED || 'false') === 'true'
 
-export const AMQP_EVENT_QUEUE = process.env.AMQP_EVENT_QUEUE || 'event'
-export const AMQP_RADAR_EVENT_QUEUE = process.env.AMQP_RADAR_EVENT_QUEUE || 'radar-event'
-// Store request/reply RPC queue (see src/store/remote/remote.store.ts,
-// src/store/leader-listener.ts) - only used when ANALYTICS_DB_ENGINE=duckdb.
-export const AMQP_STORE_RPC_QUEUE = process.env.AMQP_STORE_RPC_QUEUE || 'radar-duckdb-store-rpc'
+// Redis stream the API service publishes entity/branch events to, and the consumer group this
+// service reads it as
+export const REDIS_EVENT_STREAM_KEY = process.env.REDIS_EVENT_STREAM_KEY || 'multiplayer:events'
+export const REDIS_EVENT_STREAM_GROUP = process.env.REDIS_EVENT_STREAM_GROUP || 'radar'
+// Redis list followers push Store calls to and the leader pops them from (see
+// src/store/remote/rpc.ts) - only used when ANALYTICS_DB_ENGINE=duckdb.
+export const REDIS_STORE_RPC_KEY = process.env.REDIS_STORE_RPC_KEY || 'radar:duckdb:store-rpc'
 
 // Analytics store backend for detections/params/flows/otel traces & logs/rrweb events.
 // 'clickhouse' (default) keeps the existing behavior unchanged. 'duckdb' is a
@@ -17,11 +19,11 @@ export const ANALYTICS_DB_ENGINE = process.env.ANALYTICS_DB_ENGINE || 'clickhous
 // Only used when ANALYTICS_DB_ENGINE=duckdb. Must be on a persistent volume in any real
 // deployment - a container restart wipes this path otherwise. Multi-replica deployments
 // are coordinated via Redis leader election (see src/store/leader-election.ts): one
-// leader owns all DuckDB I/O, followers forward over AMQP_STORE_RPC_QUEUE.
+// leader owns all DuckDB I/O, followers forward over REDIS_STORE_RPC_KEY.
 export const DUCKDB_FILE_PATH = process.env.DUCKDB_FILE_PATH || './data/radar.duckdb'
 
 // Store leader election (only active when ANALYTICS_DB_ENGINE=duckdb). Routing to the
-// leader goes entirely through AMQP_STORE_RPC_QUEUE by name - the lease value only
+// leader goes entirely through REDIS_STORE_RPC_KEY by name - the lease value only
 // identifies who holds it, not where to reach them, so no replica address is needed.
 export const REDIS_STORE_LEADER_KEY = process.env.REDIS_STORE_LEADER_KEY || 'radar:duckdb:leader'
 export const STORE_LEADER_TTL_SECONDS = process.env.STORE_LEADER_TTL_SECONDS
@@ -157,6 +159,11 @@ export const REDIS_CLIENT_ID_END_USER_TTL = process.env.REDIS_CLIENT_ID_END_USER
 export const API_SERVICE_URI = process.env.API_SERVICE_URI || 'http://localhost:3001/v0/api'
 export const INTERNAL_API_SERVICE_URI = process.env.INTERNAL_API_SERVICE_URI || 'http://localhost:3001/internal/v0/api'
 export const INTERNAL_COLLABORATION_SERVICE_URI = process.env.INTERNAL_COLLABORATION_SERVICE_URI || 'http://localhost:3002/internal/v0/collaboration'
+// A request to another service of ours fails after this long. Without it one that is never
+// answered holds its caller for good.
+export const INTERNAL_REQUEST_TIMEOUT_MS = process.env.INTERNAL_REQUEST_TIMEOUT_MS
+  ? Number(process.env.INTERNAL_REQUEST_TIMEOUT_MS)
+  : 60 * 1000
 
 export const INTEGRATION_JWT_SECRET = process.env.INTEGRATION_JWT_SECRET || 'sample_jwt_secret'
 

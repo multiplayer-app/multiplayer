@@ -25,7 +25,7 @@ import {
   InternalGitService,
   InternalCollaborationService,
 } from '../services'
-import { shareEntityUpdate } from '../amqp'
+import { shareEntityUpdate } from '../events'
 
 const parseOpenApi = (openApiDoc: string): { content: object, format: 'JSON' | 'YAML' } => {
   try {

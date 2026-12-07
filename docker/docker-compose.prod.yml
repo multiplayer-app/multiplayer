@@ -7,7 +7,6 @@ x-environment-variables: &environment-variables
   STRIPE_DISABLED: true
   MONGODB_ENCRYPTION_MASTER_KEY_PROVIDER: local
   MONGODB_URI: mongodb://mongo:27017/multiplayer
-  AMQP_URI: amqp://rabbit:5672
   REDIS_URI: redis://redis:6379
 
   CLICKHOUSE_URI: http://clickhouse:8123
@@ -27,8 +26,6 @@ x-environment-variables: &environment-variables
 
 x-service-dependencies: &service-dependencies
   mongo:
-    condition: service_healthy
-  rabbit:
     condition: service_healthy
   redis:
     condition: service_healthy
@@ -305,25 +302,6 @@ services:
         aliases:
           - multiplayer-mongo
 
-  rabbit:
-    image: rabbitmq:3.10-management
-    restart: on-failure
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 20s
-    volumes:
-      - multiplayer-rabbit-data:/var/lib/rabbitmq/mnesia/
-    ports:
-      - 15672:15672
-      - 5672:5672
-    networks:
-      default:
-        aliases:
-          - multiplayer-rabbit
-
   redis:
     image: redis:alpine
     command: redis-server
@@ -390,7 +368,6 @@ services:
 volumes:
   multiplayer-mongo-data:
   multiplayer-mongocryptd-data:
-  multiplayer-rabbit-data:
   multiplayer-minio-data:
   multiplayer-redis-ui-data:
   multiplayer-clickhouse-logs:

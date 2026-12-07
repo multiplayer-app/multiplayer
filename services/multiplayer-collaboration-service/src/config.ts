@@ -5,8 +5,15 @@ export const API_PROTOCOL = process.env.API_PROTOCOL || 'http'
 export const API_PREFIX = process.env.API_PREFIX || '/v0/collaboration'
 export const SWAGGER_ENABLED = (process.env.SWAGGER_ENABLED || 'false') === 'true'
 
-export const AMQP_COLLABORATION_EVENT_QUEUE = process.env.AMQP_COLLABORATION_EVENT_QUEUE || 'collaboration-event'
-export const AMQP_EVENT_QUEUE = process.env.AMQP_EVENT_QUEUE || 'event'
+// Redis stream the API service publishes entity/branch/comment events to, and the consumer
+// group this service reads it as
+export const REDIS_EVENT_STREAM_KEY = process.env.REDIS_EVENT_STREAM_KEY || 'multiplayer:events'
+export const REDIS_EVENT_STREAM_GROUP = process.env.REDIS_EVENT_STREAM_GROUP || 'collaboration'
+// An event older than this is not pushed to the clients anymore: they replace what they show
+// with what a push carries, and by then they may show something newer
+export const EVENT_PUSH_MAX_AGE_MS = process.env.EVENT_PUSH_MAX_AGE_MS
+  ? Number(process.env.EVENT_PUSH_MAX_AGE_MS)
+  : 60 * 1000
 
 export const API_SERVICE_URI = process.env.API_SERVICE_URI || 'http://localhost:3001/v0/api'
 export const INTERNAL_API_SERVICE_URI = process.env.INTERNAL_API_SERVICE_URI || 'http://localhost:3001/internal/v0/api'

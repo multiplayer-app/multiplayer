@@ -10,8 +10,8 @@ import {
 
 // Redis-lease leader election for the DuckDB analytics store. Exactly one replica
 // (the leader) performs all local DuckDB I/O; followers forward Store calls to it via
-// AMQP request/reply (src/store/remote/remote.store.ts, src/store/leader-listener.ts).
-// Routing goes entirely through the message broker by queue name, so - unlike an
+// request/reply over Redis lists (src/store/remote/rpc.ts, src/store/leader-listener.ts).
+// Routing goes entirely through Redis by list name, so - unlike an
 // HTTP-based design - a replica never needs to know another replica's network address;
 // the lease value only needs to identify WHO is leader (for observability/logging), not
 // WHERE to reach them.
@@ -114,8 +114,8 @@ const tick = async (): Promise<void> => {
     )
 
     // Below the threshold keep the last known state; past it, degrade to 'unknown'
-    // (isLeader() then keeps an ex-leader serving locally, and followers keep
-    // best-effort forwarding to the last known leader id).
+    // (isLeader() then keeps an ex-leader serving locally; a follower's forwards go
+    // through Redis too, so they fail until it is back).
     if (consecutiveRedisFailures >= MAX_CONSECUTIVE_REDIS_FAILURES && state !== 'unknown') {
       const wasLeader = state === 'leader'
       state = 'unknown'

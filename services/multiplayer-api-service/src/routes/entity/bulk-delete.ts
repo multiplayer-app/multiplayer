@@ -7,7 +7,7 @@ import {
 import { EntityModel } from '@multiplayer/models'
 import { InternalServerError } from 'restify-errors'
 import {
-  AMQPLib,
+  EventLib,
   CommitLib,
   EntityLib,
   // ProjectLinkLib,
@@ -92,7 +92,7 @@ export default async (req: Request, res: Response, next: NextFunction) => {
     )
 
     await Promise.all(deleteResults.map(({ entity }) =>
-      AMQPLib.notifyOnEntityDelete({
+      EventLib.notifyOnEntityDelete({
         workspaceId,
         projectId,
         entityId: entity.entityId.toString(),

@@ -89,13 +89,21 @@
       "Health": {
         "type": "object",
         "properties": {
-          "messageQueue": {
-            "type": "boolean",
-            "readOnly": true
-          },
           "mongodb": {
             "type": "boolean",
             "readOnly": true
+          },
+          "eventStream": {
+            "type": "object",
+            "nullable": true,
+            "readOnly": true,
+            "description": "The event stream as this service's consumer group sees it. Null when it cannot be read.",
+            "properties": {
+              "length": { "type": "integer" },
+              "pending": { "type": "integer" },
+              "lag": { "type": "integer" },
+              "consumers": { "type": "integer" }
+            }
           }
         }
       },

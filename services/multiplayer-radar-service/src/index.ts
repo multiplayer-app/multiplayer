@@ -3,6 +3,7 @@ import 'dotenv/config'
 import http from 'http'
 import logger from '@multiplayer/logger'
 import { app } from './app'
+import * as EventConsumer from './events'
 import { PORT } from './config'
 import * as websocket from './websocket'
 import { kafkaConsumer, kafkaStoreConsumer, kafkaProducer } from './libs'
@@ -21,6 +22,10 @@ websocket.start(httpServer)
 
 httpServer.listen(PORT, onReady)
 
+// Started here and not with the app: a test that imports the app must not take the events
+// other suites have published
+EventConsumer.start()
+
 const events = [
   'exit',
   'SIGINT',
@@ -37,10 +42,15 @@ const exitHandler = async (error: any) => {
   // holding leadership and the store connection is alive, then release the election
   // lease so a rolling deploy fails over immediately instead of waiting out the lease
   // TTL (see leader-election.ts).
+  // The event consumer finishes its events in hand beside all that, and before the store
+  // they may read goes.
+  const eventConsumerStopped = EventConsumer.stop()
+    .catch(err => logger.error(err, 'Failed to stop the event consumer'))
   await StoreLeaderListener.stop()
   await kafkaStoreConsumer.disconnect()
   await stopFinalizingDebugSessions()
   await checkpointActiveDebugSessionsToS3()
+  await eventConsumerStopped
   await StoreLeaderElection.stop()
   await Store.disconnect()
   await kafkaConsumer.disconnect()

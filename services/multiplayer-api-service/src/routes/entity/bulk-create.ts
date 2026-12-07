@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from 'express'
 import { InternalServerError } from 'restify-errors'
 import {
-  AMQPLib,
+  EventLib,
   EntityLib,
 } from '../../lib'
 
@@ -31,14 +31,14 @@ export default async (req: Request, res: Response, next: NextFunction) => {
     })
 
     await Promise.all(added.map(({ entity, entityCommit }) =>
-      AMQPLib.notifyOnEntityCreate({
+      EventLib.notifyOnEntityCreate({
         entity: entity.toJSON(),
         entityCommit: entityCommit.toJSON(),
         isDefaultBranch: !!projectBranch.default,
       })))
 
     await Promise.all(deleted.map(({ entity, entityCommit }) =>
-      AMQPLib.notifyOnEntityDelete({
+      EventLib.notifyOnEntityDelete({
         workspaceId,
         entityId: entityCommit.entity.toString(),
         projectId,

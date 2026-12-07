@@ -2,7 +2,7 @@ import type { Request, Response, NextFunction } from 'express'
 import { ErrorMessage } from '@multiplayer/types'
 import { IEntityCommitDocument } from '@multiplayer/models'
 import { InternalServerError } from 'restify-errors'
-import { AMQPLib, CommitLib } from '../../lib'
+import { EventLib, CommitLib } from '../../lib'
 
 export default async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -34,7 +34,7 @@ export default async (req: Request, res: Response, next: NextFunction) => {
       workspaceUsers: payload.workspaceUsers,
     })
 
-    await AMQPLib.notifyOnCommit({
+    await EventLib.notifyOnCommit({
       commit,
       entityCommits: commit.entityCommits as any as IEntityCommitDocument[],
       isDefaultBranch: !!projectBranch.default,

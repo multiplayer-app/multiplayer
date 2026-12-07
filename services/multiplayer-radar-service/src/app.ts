@@ -43,7 +43,6 @@ import {
   KAFKA_CONSUME_CONCURRENT_PARTITIONS,
   KAFKA_SESSION_NOTES_UPDATE_TOPIC,
 } from './config'
-import * as amqp from './amqp'
 import {
   kafkaConsumer,
   kafkaStoreConsumer,
@@ -189,8 +188,6 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 })
 
 app.use(expressErrorHandlerMiddleware)
-
-amqp.init()
 
 DebugSessionWorker.startFinalizingDebugSessions()
 

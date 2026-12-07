@@ -13,8 +13,6 @@
   MONGODB_URI: mongodb://localhost:27017/multiplayer
   MONGODB_ENCRYPTION_MASTER_KEY_PROVIDER: local
 
-  AMQP_URI: amqp://localhost:5672
-
   REDIS_URI: redis://localhost:6379
 
   CLICKHOUSE_URI: http://localhost:8123

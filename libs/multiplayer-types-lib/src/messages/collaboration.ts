@@ -9,7 +9,7 @@ import {
   ProjectLinkObjectType,
 } from '../enums'
 
-export enum CollaborationAMQPMessageType {
+export enum CollaborationEventType {
   ENTITY_COMMIT_CREATED = 'ENTITY_COMMIT_CREATED',
   ENTITY_CREATE = 'ENTITY_CREATE',
   ENTITY_DELETE = 'ENTITY_DELETE',
@@ -20,11 +20,6 @@ export enum CollaborationAMQPMessageType {
   INTEGRATION_UPDATE = 'INTEGRATION_UPDATE',
   PROJECT_LINK_DELETE = 'PROJECT_LINK_DELETE',
   PROJECT_BRANCH_UPDATE = 'PROJECT_BRANCH_UPDATE',
-}
-
-export enum CollaborationRPCMessageType {
-  GET_ENTITY_STATE = 'GET_ENTITY_STATE',
-  UPDATE_ENTITY_STATE = 'UPDATE_ENTITY_STATE',
 }
 
 export interface EntityCommitMessage {
@@ -116,12 +111,12 @@ export interface ProjectLinkDeletedMessage {
 }
 
 export interface EntityDeletedEventMessage {
-  type: CollaborationAMQPMessageType.PROJECT_BRANCH_UPDATE,
+  type: CollaborationEventType.PROJECT_BRANCH_UPDATE,
   variables: EntityDeletedMessage
 }
 
 export interface ProjectBranchUpdatedEventMessage {
-  type: CollaborationAMQPMessageType.PROJECT_BRANCH_UPDATE,
+  type: CollaborationEventType.PROJECT_BRANCH_UPDATE,
   variables: {
     projectBranch: IProjectBranch,
   }

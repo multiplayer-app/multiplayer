@@ -6,7 +6,8 @@ import { app } from './app'
 import logger from '@multiplayer/logger'
 import { PORT } from './config'
 import mongo from '@multiplayer/mongo'
-import { AMQPListener } from './amqp'
+import redis from '@multiplayer/redis'
+import { EventConsumer } from './events'
 import { YjsEntitiesSocketIO } from './yjs/yjs-entities-socket-io'
 import { setYjsEntitiesSocketIO } from './yjs/entity-state.holder'
 import { prometheusClient } from './prometheus'
@@ -16,13 +17,6 @@ function connectKafka() {
   kafkaProducer.connect().catch(() => {
     logger.error('Error happened on Kafka producer connection. Retrying....')
     setTimeout(connectKafka, 3000)
-  })
-}
-
-function connectAmqp(amqpListener: AMQPListener) {
-  amqpListener.connect().catch(() => {
-    logger.error('Error happened on AMQP connection. Retrying....')
-    setTimeout(() => connectAmqp(amqpListener), 3000)
   })
 }
 
@@ -46,11 +40,13 @@ async function connectServer() {
     })
 }
 
-let amqpListener: AMQPListener | undefined
+let eventConsumer: EventConsumer | undefined
 
 const exitHandler = async (error: Error) => {
   if (error) logger.info('Server exited', error)
-  await amqpListener?.disconnect()
+  // Its events in hand use Mongo and the redis clients, so before those go
+  await eventConsumer?.stop()
+  await redis.disconnect()
   if (mongo.connected()) {
     logger.info('Mongo disconnect')
     await mongo.disconnect()
@@ -75,6 +71,8 @@ connectKafka()
 connectMongo()
 connectServer().then(({ yjsIOs, projectIO }) => {
   setYjsEntitiesSocketIO(yjsIOs[0] as YjsEntitiesSocketIO)
-  amqpListener = new AMQPListener(yjsIOs[0] as YjsEntitiesSocketIO, projectIO)
-  return connectAmqp(amqpListener)
+  eventConsumer = new EventConsumer(yjsIOs[0] as YjsEntitiesSocketIO, projectIO)
+  // The consumer acknowledges its events on the shared client, and waits for it
+  redis.connect().catch(err => logger.error(err, 'Error happened on Redis connection'))
+  eventConsumer.start()
 })

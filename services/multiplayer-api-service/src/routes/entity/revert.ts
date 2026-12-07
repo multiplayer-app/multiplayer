@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from 'express'
 import { EntityCommitModel, EntityModel } from '@multiplayer/models'
 import { ForbiddenError } from 'restify-errors'
-import { AMQPLib } from '../../lib'
+import { EventLib } from '../../lib'
 
 export default async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -28,7 +28,7 @@ export default async (req: Request, res: Response, next: NextFunction) => {
     await EntityCommitModel.deleteEntityCommits({
       workspaceId, projectId, entityId, projectBranchId,
     })
-    await AMQPLib.notifyOnEntityDelete({
+    await EventLib.notifyOnEntityDelete({
       workspaceId,
       projectId,
       entityId,

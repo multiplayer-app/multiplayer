@@ -3,7 +3,7 @@ import { CommitType, ErrorMessage, EntityUpdateRequest } from '@multiplayer/type
 import { InternalServerError } from 'restify-errors'
 import { slugifyString } from '@multiplayer/util-shared'
 import {
-  AMQPLib,
+  EventLib,
   CommitLib,
   EntityLib,
 } from '../../lib'
@@ -49,7 +49,7 @@ export default async (req: Request, res: Response, next: NextFunction) => {
       })
     }
 
-    await AMQPLib.notifyOnEntityUpdate({
+    await EventLib.notifyOnEntityUpdate({
       entity: updatedEntity.entity.toJSON(),
       entityUpdatedAt: updatedEntity.entity.updatedAt || '',
       isDefaultBranch: !!projectBranch.default,
