@@ -171,6 +171,10 @@ export const KAFKA_URI = (process.env.KAFKA_URI as string || '').split(',')
 export const KAFKA_CONSUME_CONCURRENT_PARTITIONS = process.env.KAFKA_CONSUME_CONCURRENT_PARTITIONS
   ? Number(process.env.KAFKA_CONSUME_CONCURRENT_PARTITIONS)
   : 3
+// How long the consumers and producer keep retrying to start (at boot, or after kafkajs
+// gave up on a consumer) before the service exits. Covers a broker that is still
+// starting and topics that are created shortly after boot.
+export const KAFKA_START_TIMEOUT_MS = Number.parseInt(process.env.KAFKA_START_TIMEOUT_MS || '180000')
 export const KAFKA_OTEL_D0C_TRACES_TOPIC = process.env.KAFKA_OTEL_D0C_TRACES_TOPIC || 'otlp_spans_d0c'
 export const KAFKA_OTEL_DEB_TRACES_TOPIC = process.env.KAFKA_OTEL_DEB_TRACES_TOPIC || 'otlp_spans_deb'
 export const KAFKA_OTEL_DEB_LOGS_TOPIC = process.env.KAFKA_OTEL_DEB_LOGS_TOPIC || 'otlp_logs_deb'

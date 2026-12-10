@@ -12,3 +12,13 @@ export const KAFKA_SESSION_TIMEOUT = Number.parseInt(process.env.KAFKA_SESSION_T
 // requires SASL_SSL + OAUTHBEARER using the pod's attached GCP service
 // account (Workload Identity) instead of static credentials.
 export const KAFKA_AUTH_MECHANISM = process.env.KAFKA_AUTH_MECHANISM as string || 'plain'
+
+// Whether producers/consumers ask the broker to auto-create a topic they
+// reference but that doesn't exist (kafkajs `allowAutoTopicCreation`, which
+// kafkajs itself defaults to true). Off unless explicitly 'true': deployed
+// clusters must provision topics up front, so a missing or misspelled topic
+// fails instead of silently appearing with broker defaults (1 partition).
+// Same name as the Bitnami broker setting, so a single value in the local
+// compose/pm2 setups drives both the broker and the clients. The broker
+// still has the final say: a topic is only created if it allows it too.
+export const KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE = process.env.KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE === 'true'

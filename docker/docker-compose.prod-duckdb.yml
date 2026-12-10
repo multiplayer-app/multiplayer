@@ -10,6 +10,9 @@ x-environment-variables: &environment-variables
   REDIS_URI: redis://redis:6379
 
   KAFKA_URI: kafka:29092
+  # Topic auto-creation, read by both the broker below and the services.
+  # Enabled here because nothing else creates topics in this stack.
+  KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: ${KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE:-true}
   OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://otel-collector:4317/v1/logs
   OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4317/v1/traces
   OTEL_ENABLED: true
@@ -226,6 +229,7 @@ services:
       KAFKA_CFG_ADVERTISED_LISTENERS: INTERNAL://multiplayer-kafka:9092,EXTERNAL://multiplayer-kafka:29092
       KAFKA_CFG_INTER_BROKER_LISTENER_NAME: INTERNAL
       KAFKA_CFG_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: ${KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE:-true}
     networks:
       default:
         aliases:

@@ -42,13 +42,16 @@ import {
   CORS_DOMAIN,
   KAFKA_CONSUME_CONCURRENT_PARTITIONS,
   KAFKA_SESSION_NOTES_UPDATE_TOPIC,
+  KAFKA_START_TIMEOUT_MS,
 } from './config'
 import {
   kafkaConsumer,
   kafkaStoreConsumer,
   kafkaProducer,
 } from './libs'
+import { retryWithBackoff } from './libs/retry'
 import * as StoreLeaderElection from './store/leader-election'
+import { LeaderGatedConsumer } from './store/leader-gated-consumer'
 import * as StoreLeaderListener from './store/leader-listener'
 import debugSessionsAgent from './routes/debug-sessions-agent'
 import continuousDebugSessionsAgent from './routes/continuous-debug-sessions-agent'
@@ -105,15 +108,87 @@ const stopStoreConsumer = async () => {
   await kafkaStoreConsumer.disconnect()
 }
 
+// Kafka start-up policy:
+// - The main consumer, the producer and (clickhouse mode) the store consumer are
+//   retried for KAFKA_START_TIMEOUT_MS, then reported to the handler startKafka()
+//   installs; index.ts exits so the replica gets restarted. A replica that stays up
+//   without them would look healthy while consuming nothing.
+// - The leader-only store consumer (duckdb mode) is retried for as long as this
+//   replica stays leader and never takes the process down (see LeaderGatedConsumer).
+// When kafkajs stops a running consumer for good (onCrash: an error it classes as not
+// retriable, e.g. an authorization failure), retrying can't help: a boot-time consumer
+// is reported at once, the leader-only one is restarted after a pause.
+let kafkaStopping = false
+const LEADER_STORE_CONSUMER_RESTART_DELAY_MS = 30_000
+
+// Only logs until startKafka() installs the real handler: tests import the app.
+let onKafkaStartFailure = (err: unknown, msg: string) => {
+  logger.error(err, msg)
+}
+
+// Start attempts under way. Shutdown waits for them before it disconnects: an attempt
+// that ends after the disconnect would connect again and rejoin its group.
+const startsInFlight = new Set<Promise<void>>()
+
+const tracked = (start: () => Promise<void>) => (): Promise<void> => {
+  const attempt = start()
+  startsInFlight.add(attempt)
+  attempt.then(
+    () => startsInFlight.delete(attempt),
+    () => startsInFlight.delete(attempt),
+  )
+  return attempt
+}
+
+const superviseStart = async (name: string, start: () => Promise<void>): Promise<boolean> => {
+  try {
+    return await retryWithBackoff(tracked(start), {
+      name,
+      isCurrent: () => !kafkaStopping,
+      deadlineMs: KAFKA_START_TIMEOUT_MS,
+    })
+  } catch (err) {
+    if (!kafkaStopping) {
+      onKafkaStartFailure(err, `${name} failed to start within ${KAFKA_START_TIMEOUT_MS / 1000}s`)
+    }
+    return false
+  }
+}
+
+// Set by startKafka(): only the running service retries. A test that imports the app can
+// still gain leadership (duckdb mode with a reachable Redis): it gets a single, logged
+// attempt, so no retry loop outlives the test.
+let kafkaSupervised = false
+
+const leaderStoreConsumer = new LeaderGatedConsumer({
+  name: '[STORE-LEADER] Store kafka consumer',
+  start: startStoreConsumer,
+  stop: stopStoreConsumer,
+  isLeader: StoreLeaderElection.isLeader,
+  shouldRetry: () => kafkaSupervised,
+  restartDelayMs: LEADER_STORE_CONSUMER_RESTART_DELAY_MS,
+})
+
 const onGainLeadership = () => {
-  void startStoreConsumer().catch(err => logger.error(err, '[STORE-LEADER] Failed to start store kafka consumer'))
+  leaderStoreConsumer.onGain()
   void StoreLeaderListener.start().catch(err => logger.error(err, '[STORE-LEADER] Failed to start store RPC listener'))
 }
 
 const onLossLeadership = () => {
-  void stopStoreConsumer().catch(err => logger.error(err, '[STORE-LEADER] Failed to stop store kafka consumer'))
+  leaderStoreConsumer.onLoss()
   void StoreLeaderListener.stop().catch(err => logger.error(err, '[STORE-LEADER] Failed to stop store RPC listener'))
 }
+
+kafkaStoreConsumer.onCrash((err) => {
+  if (kafkaStopping) {
+    return
+  }
+  if (ANALYTICS_DB_ENGINE !== 'duckdb') {
+    onKafkaStartFailure(err, '[STORE] Store kafka consumer stopped by an error kafkajs does not retry')
+  } else {
+    leaderStoreConsumer.onCrash(err)
+  }
+})
 
 mongo.connect()
 redis.connect().then(() => {
@@ -122,28 +197,75 @@ redis.connect().then(() => {
   StoreLeaderElection.start({ onGain: onGainLeadership, onLoss: onLossLeadership })
 })
 Store.connect().catch(err => logger.error(err, '[STORE] Failed to connect'))
-kafkaConsumer.connect().then(async () => {
-  await kafkaConsumer.subscribe(
-    KAFKA_OTEL_D0C_TRACES_TOPIC,
-    OtelTracesWorker.handleD0cOtelTraceFromKafka,
-  )
-  await kafkaConsumer.subscribe(
-    KAFKA_SESSION_NOTES_UPDATE_TOPIC,
-    SessionNotesWorker.processMessage,
-  )
+
+// Registered once: starting is retried, and the lib keeps every listener it's given.
+let mainConsumerTopicsSubscribed = false
+
+const startMainConsumer = async () => {
+  if (!mainConsumerTopicsSubscribed) {
+    await kafkaConsumer.subscribe(
+      KAFKA_OTEL_D0C_TRACES_TOPIC,
+      OtelTracesWorker.handleD0cOtelTraceFromKafka,
+    )
+    await kafkaConsumer.subscribe(
+      KAFKA_SESSION_NOTES_UPDATE_TOPIC,
+      SessionNotesWorker.processMessage,
+    )
+    mainConsumerTopicsSubscribed = true
+  }
+
+  await kafkaConsumer.connect()
   await kafkaConsumer.listen({
     partitionsConsumedConcurrently: KAFKA_CONSUME_CONCURRENT_PARTITIONS,
   })
+}
 
-  await kafkaProducer.connect()
-  await SessionNotesWorker.processLeftUpdates(kafkaProducer, KAFKA_SESSION_NOTES_UPDATE_TOPIC)
+kafkaConsumer.onCrash((err) => {
+  if (!kafkaStopping) {
+    onKafkaStartFailure(err, '[KAFKA] Kafka consumer stopped by an error kafkajs does not retry')
+  }
 })
 
-if (ANALYTICS_DB_ENGINE !== 'duckdb') {
-  // Election is inert in clickhouse mode, so nothing will ever call startStoreConsumer
-  // via onGain - start it the same way every other consumer here starts: once, at
-  // boot, unconditionally, on every replica (matches pre-split behavior exactly).
-  void startStoreConsumer().catch(err => logger.error(err, '[STORE] Failed to start store kafka consumer'))
+/**
+ * Starts the Kafka consumers and the producer. Called by index.ts, not on import, so a
+ * test that imports the app doesn't join the consumer groups. onFailure is called when
+ * one of them still can't start after KAFKA_START_TIMEOUT_MS.
+ */
+export const startKafka = (onFailure: (err: unknown, msg: string) => void) => {
+  onKafkaStartFailure = onFailure
+  kafkaSupervised = true
+
+  // Consumer and producer are retried separately: a retry must never restart a
+  // consumer that is already running (kafkajs refuses to subscribe one).
+  void Promise.all([
+    superviseStart('[KAFKA] Kafka consumer', startMainConsumer),
+    superviseStart('[KAFKA] Kafka producer', () => kafkaProducer.connect()),
+  ]).then(async ([consumerStarted, producerStarted]) => {
+    if (consumerStarted && producerStarted) {
+      // Catch-up for updates left unprocessed: logged on failure, since both are up.
+      await SessionNotesWorker.processLeftUpdates(kafkaProducer, KAFKA_SESSION_NOTES_UPDATE_TOPIC)
+        .catch(err => logger.error(err, '[SESSION-NOTES] Failed to re-queue left updates'))
+    }
+  })
+
+  if (ANALYTICS_DB_ENGINE !== 'duckdb') {
+    // Election is inert in clickhouse mode, so nothing will ever call startStoreConsumer
+    // via onGain - start it the same way every other consumer here starts: once, at
+    // boot, unconditionally, on every replica (matches pre-split behavior exactly).
+    void superviseStart('[STORE] Store kafka consumer', startStoreConsumer)
+  }
+}
+
+/**
+ * Stops all Kafka start retries and restarts at once, so none of them reconnects or
+ * reports a failure while the service shuts down, and resolves when the start attempts
+ * already under way have ended (each is bounded by kafkajs' own retries). index.ts
+ * awaits it before disconnecting anything from Kafka.
+ */
+export const stopKafkaSupervision = async () => {
+  kafkaStopping = true
+  leaderStoreConsumer.shutdown()
+  await Promise.allSettled([...startsInFlight, leaderStoreConsumer.settled()])
 }
 
 export const app = express()

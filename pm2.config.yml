@@ -32,6 +32,7 @@
   S3_EXPORT_HOST: http://multiplayer-minio:9000
 
   KAFKA_URI: localhost:29092
+  KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "true"
 
   # APM
   OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://localhost/v1/logs

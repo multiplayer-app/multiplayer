@@ -136,6 +136,28 @@ All services use health checks and will come up in dependency order.
 docker compose -f docker/docker-compose.prod.yml down
 ```
 
+### Upgrading
+
+Update the compose files together with the images: pull this repository, then `docker compose -f docker/docker-compose.prod.yml pull && docker compose -f docker/docker-compose.prod.yml up -d`. The images expect the settings in the compose files of the same release; for example, the services only create Kafka topics because the compose files set `KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE=true` (see [Kafka topics](#kafka-topics)). New images with an older compose file leave radar restarting.
+
+## Kafka topics
+
+The services exchange data through these topics:
+
+| Topic | Written by | Read by | Name setting |
+|---|---|---|---|
+| `entity_updates` | api, collaboration | api | `KAFKA_ENTITY_UPDATES_TOPIC` (api), `ENTITY_UPDATES_TOPIC` (collaboration) |
+| `session_notes_updates` | collaboration, radar | radar | `KAFKA_SESSION_NOTES_UPDATE_TOPIC` |
+| `otlp_spans_d0c` | OpenTelemetry collector | radar | `KAFKA_OTEL_D0C_TRACES_TOPIC` |
+| `otlp_spans_deb`, `otlp_logs_deb`, `otlp_spans_cdb`, `otlp_logs_cdb`, `otlp_spans_error` | OpenTelemetry collector | radar (store consumer) | `KAFKA_OTEL_DEB_TRACES_TOPIC`, `KAFKA_OTEL_DEB_LOGS_TOPIC`, `KAFKA_OTEL_CDB_TRACES_TOPIC`, `KAFKA_OTEL_CDB_LOGS_TOPIC`, `KAFKA_OTEL_ERROR_SPAN_TOPIC` |
+
+**Topic creation.** The services create a topic they use only when `KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE=true`, and only if the broker allows it too (`auto.create.topics.enable`; the OpenTelemetry collector depends on the broker setting alone). The docker compose files and `pm2.config.yml` turn it on, for the broker and the services alike. Anywhere else it is off: create every topic above before the services start, with partition counts chosen up front. A topic's partition count caps how many consumers of a group can read it in parallel, and adding partitions later moves keys to other partitions.
+
+**A missing topic** is retried, with each failure naming the topics involved:
+- radar retries for `KAFKA_START_TIMEOUT_MS` (3 minutes by default), then exits to be restarted. In duckdb mode the store leader retries the store topics for as long as it leads, without exiting; radar's `/health` reports it as `kafkaStore`.
+- api retries every 3 seconds.
+- collaboration logs each update it could not send.
+
 ## Local Development
 
 ### 1. Install dependencies

@@ -14,12 +14,24 @@ const onReady = () => {
   logger.info(`🚀 Server ready at http://localhost:${PORT}`)
 }
 
+// Producer first: the consumer's start re-queues pending updates through it. One after
+// the other, so a retry never restarts a consumer that is already running (kafkajs
+// refuses to subscribe a running consumer).
 const connectKafka = () => {
-  Promise.all([kafkaConsumer.connect(), kafkaProducer.connect()]).catch(() => {
-    logger.error('Error happened on Kafka connection. Retrying....')
-    setTimeout(connectKafka, 3000)
-  })
+  kafkaProducer.connect()
+    .then(() => kafkaConsumer.connect())
+    .catch((err) => {
+      logger.error(err, 'Failed to start Kafka, retrying in 3s')
+      setTimeout(connectKafka, 3000)
+    })
 }
+
+// kafkajs gave up on the running consumer (an error it doesn't retry): start it again
+// the same way, after a pause, instead of leaving the service up without consuming.
+kafkaConsumer.onCrash((err) => {
+  logger.error(err, 'Kafka consumer stopped by an error kafkajs does not retry, restarting it in 3s')
+  setTimeout(connectKafka, 3000)
+})
 
 redisClient.connect()
   .then(connectKafka)

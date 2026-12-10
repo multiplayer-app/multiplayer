@@ -37,9 +37,14 @@ class EntityUpdatesKafkaConsumer {
   })
 
   private timers: Record<string, NodeJS.Timeout> = {}
+  private leftEntityUpdatesQueued = false
 
   constructor() {
     this.kafkaConsumer = new KafkaConsumer(ApmConfig.SERVICE_NAME)
+    // Registered once, not in connect(): connect() is retried until it succeeds (see
+    // index.ts) and the lib keeps every listener it's given, so subscribing there
+    // would handle each message once per failed attempt.
+    void this.kafkaConsumer.subscribe(KAFKA_ENTITY_UPDATES_TOPIC, this.listen.bind(this))
   }
 
   private validateMessage(message: EntityUpdateContext): boolean {
@@ -257,13 +262,21 @@ class EntityUpdatesKafkaConsumer {
 
   async connect() {
     await this.kafkaConsumer.connect()
-    await this.kafkaConsumer.subscribe(KAFKA_ENTITY_UPDATES_TOPIC, this.listen.bind(this))
-    await this.processLeftEntityUpdates()
+    // Once per process: connect() is retried, and run again after a crash. Updates made
+    // since are already in Kafka, so re-queuing on every attempt would only resend them.
+    if (!this.leftEntityUpdatesQueued) {
+      await this.processLeftEntityUpdates()
+      this.leftEntityUpdatesQueued = true
+    }
     await this.kafkaConsumer.listen()
   }
 
   async disconnect() {
     return this.kafkaConsumer.disconnect()
+  }
+
+  onCrash(listener: (error: Error) => void) {
+    this.kafkaConsumer.onCrash(listener)
   }
 
   async isConnected() {

@@ -1,12 +1,13 @@
 import { Kafka, logLevel, SASLOptions } from 'kafkajs'
 import { GoogleAuth } from 'google-auth-library'
-import { KAFKA_CLIENT_ID, KAFKA_URI, KAFKA_AUTH_MECHANISM } from './config'
+import { KAFKA_CLIENT_ID, KAFKA_URI, KAFKA_AUTH_MECHANISM, KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE } from './config'
 import logger, { KafkaJsLogCreator } from '@multiplayer/logger'
 
 logger.info({
   kafkaClientId: KAFKA_CLIENT_ID,
   // kafkaBrokers: KAFKA_URI,
   kafkaAuthMechanism: KAFKA_AUTH_MECHANISM,
+  kafkaAutoCreateTopics: KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE,
 }, '[KAFKAJS] Kafka configuration')
 
 const toBunyanLogLevel = level => {
